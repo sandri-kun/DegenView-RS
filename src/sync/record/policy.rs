@@ -350,6 +350,8 @@ mod tests {
             // Network routing choices belong to this Mac and are not portable.
             "net.proxy",
             "net.doh",
+            // Whether this computer downloads Tiingo's history, which it keeps itself.
+            "tiingo.backgroundFill",
             // Their prompts about their own scripts, and the model's replies.
             "ai.history",
             "scriptPreview.market",
