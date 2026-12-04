@@ -667,6 +667,141 @@ fn drawing_collections_list_what_is_alive() {
 }
 
 #[test]
+fn array_methods_are_called_on_the_drawing_collections() {
+    let session = run(
+        "var box first = box.new(0, 7.0, 1, 1.0)\n\
+         var line l = line.new(0, 1.0, 1, 2.0)\n\
+         var label t = label.new(0, 1.0, \"a\")\n\
+         boxes = box.all.size()\nlines = line.all.size()\nlabels = label.all.size()\n\
+         tables = table.all.size()\nfills = linefill.all.size()\npolys = polyline.all.size()\n\
+         top = box.all.first().get_top()\n\
+         copied = box.all.copy().size()\n\
+         held = box.all\n\
+         held_size = held.size()\n\
+         method count(array<box> boxes) => boxes.size() * 10\n\
+         own = box.all.count()\n\
+         said = \"\"\n\
+         for each in label.all\n    said := each.get_text()\n\
+         label.all.get(0).delete()\n\
+         left = label.all.size()",
+        1,
+    );
+    for (name, expected) in [
+        ("boxes", 1),
+        ("lines", 1),
+        ("labels", 1),
+        ("tables", 0),
+        ("fills", 0),
+        ("polys", 0),
+        ("copied", 1),
+        ("held_size", 1),
+        ("own", 10),
+        ("left", 0),
+    ] {
+        assert_eq!(value(&session, name), RuntimeValue::Int(expected), "{name}");
+    }
+    assert_eq!(value(&session, "top"), RuntimeValue::Float(7.0));
+    assert_eq!(value(&session, "said"), RuntimeValue::String("a".into()));
+}
+
+/// The values are what TradingView gave for the same lines (2026-12-03). A collection read is a
+/// copy: clearing or pushing to one leaves the drawings as they were.
+#[test]
+fn drawing_collection_elements_and_writes_match_tradingview() {
+    let session = run(
+        "a = line.new(0, 1.0, 1, 2.0)\n\
+         b = line.new(0, 3.0, 1, 4.0)\n\
+         linefill.new(a, b, color.red)\n\
+         t = table.new(position.top_right, 1, 1)\n\
+         polyline.new(array.from(chart.point.from_index(0, 1.0), chart.point.from_index(1, 2.0)))\n\
+         table.all.first().cell(0, 0, \"d\")\n\
+         tables = table.all.size()\nfills = linefill.all.size()\npolys = polyline.all.size()\n\
+         fill_y = linefill.all.first().get_line2().get_y1()\n\
+         line_y = line.all.get(1).get_y2()\n\
+         polyline.all.first().delete()\n\
+         table.all.first().delete()\n\
+         after = polyline.all.size() + table.all.size()\n\
+         box.new(0, 7.0, 1, 1.0)\n\
+         box.all.clear()\n\
+         cleared = box.all.size()\n\
+         array.clear(box.all)\n\
+         cleared_by_function = array.size(box.all)\n\
+         box.all.push(box.new(0, 2.0, 1, 1.0))\n\
+         pushed = box.all.size()",
+        1,
+    );
+    for (name, expected) in [
+        ("tables", 1),
+        ("fills", 1),
+        ("polys", 1),
+        ("after", 0),
+        ("cleared", 1),
+        ("cleared_by_function", 1),
+        ("pushed", 2),
+    ] {
+        assert_eq!(value(&session, name), RuntimeValue::Int(expected), "{name}");
+    }
+    assert_eq!(value(&session, "fill_y"), RuntimeValue::Float(3.0));
+    assert_eq!(value(&session, "line_y"), RuntimeValue::Float(4.0));
+}
+
+/// Where an array of boxes is taken, `box.all` is: TradingView compiles each of these (2026-12-03).
+#[test]
+fn a_drawing_collection_goes_wherever_an_array_of_its_kind_does() {
+    let session = run(
+        "type T\n    array<box> items\n\
+         f(array<box> a) => a.size()\n\
+         g() => box.all\n\
+         h() => [box.all, line.all]\n\
+         method size_or_99(array<box> a) => a.size() > 0 ? 99 : 0\n\
+         k = box.new(0, 7.0, 1, 1.0)\n\
+         array<box> declared = box.all\n\
+         box[] bracketed = box.all\n\
+         swapped = array.new<box>()\n\
+         swapped := box.all\n\
+         chosen = close > 0 ? box.all : array.new<box>()\n\
+         [first, second] = h()\n\
+         t = T.new(box.all)\n\
+         a = declared.size() + bracketed.size() + swapped.size() + chosen.size()\n\
+         b = f(box.all) + g().size() + first.size() + second.size() + t.items.size()\n\
+         c = array.new<box>().concat(box.all).size() + box.all.slice(0, 1).size()\n\
+         found = box.all.includes(k) and box.all.indexof(k) == 0\n\
+         s = 0.0\n\
+         for [i, each] in box.all\n    s += i + each.get_top()\n\
+         own = box.all.size_or_99()",
+        1,
+    );
+    for (name, expected) in [("a", 4), ("b", 4), ("c", 2), ("own", 99)] {
+        assert_eq!(value(&session, name), RuntimeValue::Int(expected), "{name}");
+    }
+    assert_eq!(value(&session, "found"), RuntimeValue::Bool(true));
+    assert_eq!(value(&session, "s"), RuntimeValue::Float(7.0));
+}
+
+#[test]
+fn a_method_a_drawing_collection_lacks_is_refused_once() {
+    for body in [
+        "x = table.all.nosuch()",
+        "x = table.all.first().set_x1(1)",
+        "for each in box.all\n    each.set_text_size_of_nothing()",
+        "x = line.all.first().get_text()",
+    ] {
+        assert_eq!(diagnostic_codes(body), ["PINE3064"], "{body}");
+    }
+}
+
+/// TradingView refuses each of these too.
+#[test]
+fn a_drawing_collection_is_an_array_of_its_own_kind() {
+    for body in [
+        "method count(array<label> a) => a.size()\nx = box.all.count()",
+        "label y = box.all.first()",
+    ] {
+        assert!(!diagnostic_codes(body).is_empty(), "{body}");
+    }
+}
+
+#[test]
 fn an_unknown_member_of_a_variable_namespace_is_an_error_not_a_string() {
     let source = "//@version=6\nindicator(\"T\")\nx = ta.nonexistent\nplot(close)";
     let program = compiler::compile(source, Limits::default(), &NoLibraries);
@@ -1165,6 +1300,108 @@ fn a_builtin_variable_read_above_its_declaration_cannot_be_shadowed() {
     assert_eq!(error.range.start.line, 4, "on the declaration");
     // Declared before any read, it stays the warning.
     assert_eq!(diagnostic_codes("open = 1\nplot(open)"), ["PINE7006"]);
+}
+
+#[test]
+fn a_declaration_whose_own_value_reads_the_builtin_cannot_shadow_it() {
+    // TradingView (measured 2026-12-03): the declaration's own value counts as a read above it,
+    // for every kind of declaration and in every scope.
+    for body in [
+        "open = open * 2",
+        "var low = low",
+        "varip low = low",
+        "var close = close[1]",
+        "open = math.max(1.0, open)",
+        "if barstate.isfirst\n    low = low\n    low := low",
+        "f() =>\n    hl2 = hl2 * 2\n    hl2\nx = f()",
+        "g(a) => [a, a]\n[high, other] = g(high)",
+        "low = if barstate.isfirst\n    low",
+    ] {
+        assert!(
+            diagnostic_codes(body).contains(&"CE10190".to_owned()),
+            "{body}: {:?}",
+            diagnostic_codes(body)
+        );
+    }
+    // The same through other statements.
+    for body in [
+        "for close in array.from(close)\n    x = close",
+        "for [i, close] in array.from(close)\n    x = close",
+        "for [second, v] in array.from(second)\n    x = v",
+        "x = second\nfor second = 0 to 3\n    y = second",
+        "f() => low\nlow = 1.0\nx = f()",
+        "x = if true\n    y = low\n    y\nlow = 1.0",
+        "for i = 0 to second\n    x = i\nsecond = 1",
+        "if true\n    low = low * 2\nlow = 1.0",
+    ] {
+        assert!(
+            diagnostic_codes(body).contains(&"CE10190".to_owned()),
+            "{body}: {:?}",
+            diagnostic_codes(body)
+        );
+    }
+    // A read of the script's own variable, parameter or loop counter is no read of the builtin
+    // (TradingView compiles all of these, measured 2026-12-03).
+    for body in [
+        "second = 5\nif barstate.isfirst\n    second = second + 1",
+        "f(low) =>\n    if true\n        low = low * 2\n    low\nx = f(close)",
+        "for hour = 0 to 2\n    if true\n        hour = hour + 1",
+        "for second = 0 to second\n    x = second",
+        "low = 1.0\nf() =>\n    low = low + 1\n    low\nx = f()",
+        "low = if barstate.isfirst\n    low = 2.0\n    low\nelse\n    1.0",
+        "f(float low) => low\nlow = f(low = open)",
+        "second = 5\nx = second\nif true\n    second = 2",
+        "g(a) => [a, a]\nf(high) =>\n    if true\n        [high, other] = g(high)\n    high\nx = f(close)",
+        "if true\n    low = 1.0\n    x = low\nlow = 2.0",
+        "f(low) => low\nlow = 1.0\nx = f(low)",
+        "x = low\nf(low) => low\ny = f(x)",
+        "for hour = 0 to 3\n    x = hour\nhour = 1",
+        "second = 5\nf() => second\nif true\n    second = 2",
+        "x = dayofweek.monday\ndayofweek = 1",
+        // Parameter and function names are never refused for it.
+        "x = low\nf(low) => low * 2\ny = f(x)",
+        "x = close\nmethod m(float close) => close\ny = x.m()",
+        "f(a) => a + low\ng(low) => low\nx = f(1) + g(2)",
+        "x = low\nlow(a) => a\ny = low(x)",
+    ] {
+        assert!(
+            !diagnostic_codes(body).contains(&"CE10190".to_owned()),
+            "{body}: {:?}",
+            diagnostic_codes(body)
+        );
+    }
+    // Reading the name after the declaration reads the script's own: only the warning.
+    assert_eq!(
+        diagnostic_codes("open = 1\nopen := open + 1\nplot(open)"),
+        ["PINE7006"]
+    );
+}
+
+#[test]
+fn a_variable_named_like_a_builtin_keeps_its_value_between_bars() {
+    // TradingView (measured 2026-12-03): `var` and `varip` count on, an ordinary one starts over,
+    // and `second[1]` reads the script's own previous value.
+    let session = run(
+        "var second = 0\nsecond += 1\n\
+         varip minute = 0\nminute += 1\n\
+         hour = 0\nhour += 1\n\
+         f() =>\n    var dayofweek = 0\n    dayofweek += 1\n    dayofweek\n\
+         inFunction = f()\n\
+         var month = 0\nif bar_index % 2 == 0\n    month += 1\n\
+         counted = second\nvariped = minute\nordinary = hour\n\
+         before = second[1]\nsometimes = month",
+        5,
+    );
+    for (name, expected) in [
+        ("counted", 5),
+        ("variped", 5),
+        ("ordinary", 1),
+        ("inFunction", 5),
+        ("before", 4),
+        ("sometimes", 3),
+    ] {
+        assert_eq!(value(&session, name), RuntimeValue::Int(expected), "{name}");
+    }
 }
 
 #[test]
@@ -5907,6 +6144,25 @@ fn array_join_writes_floats_as_tradingview_does() {
     }
 }
 
+#[test]
+fn a_name_shared_with_a_builtin_means_the_nearest_declaration() {
+    let session = run(
+        "second = 5\nint inner = 0\nif true\n    second = second + 1\n    inner := second\n\
+         f(low) =>\n    float r = 0\n    if true\n        low = low * 2\n        r := low\n    r\n\
+         int counted = 0\nfor hour = 1 to 3\n    if true\n        hour = hour * 10\n        counted += hour\n\
+         x = close\ng(close) => close\nclose2 = g(3.0)\n\
+         low2 = high\nhigh(a) => a + 1\ncalled = high(1.0)\n\
+         doubled = f(21.0)\nouter = second",
+        2,
+    );
+    assert_eq!(value(&session, "inner"), RuntimeValue::Int(6));
+    assert_eq!(value(&session, "outer"), RuntimeValue::Int(5));
+    assert_eq!(value(&session, "counted"), RuntimeValue::Int(60));
+    assert_eq!(value(&session, "doubled"), RuntimeValue::Float(42.0));
+    assert_eq!(value(&session, "close2"), RuntimeValue::Float(3.0));
+    assert_eq!(value(&session, "called"), RuntimeValue::Float(2.0));
+}
+
 /// What TradingView v6 does with a `for` loop's bounds (measured 2026-12-03): the end is read
 /// before every pass, start and step once, and the direction never turns.
 #[test]
@@ -6106,4 +6362,64 @@ fn format_constants_are_their_bare_words() {
             "{name}"
         );
     }
+}
+
+/// What TradingView does, measured on 2026-12-03: a script has one table per position.
+#[test]
+fn a_script_has_one_table_per_position() {
+    let session = run(
+        "var table first = table.new(position.top_left, 1, 1)\n\
+         t = table.new(position.bottom_left, 1, 1)\n\
+         table.cell(t, 0, 0, str.tostring(bar_index), tooltip = str.tostring(bar_index))\n\
+         var bool held = true\n\
+         var int alive = 0\n\
+         if barstate.islast\n\
+         \x20   // A newer table deletes the older one, with or without cells of its own.\n\
+         \x20   newer = table.new(position.top_left, 1, 1)\n\
+         \x20   table.cell(first, 0, 0, \"ignored\")\n\
+         \x20   held := array.includes(table.all, first)\n\
+         \x20   // So does a table moved there; moving one to where it is changes nothing.\n\
+         \x20   moved = table.new(position.top_center, 1, 1)\n\
+         \x20   table.cell(moved, 0, 0, \"moved\")\n\
+         \x20   target = table.new(position.top_right, 1, 1)\n\
+         \x20   table.cell(target, 0, 0, \"target\")\n\
+         \x20   table.set_position(moved, position.top_right)\n\
+         \x20   table.set_position(moved, position.top_right)\n\
+         \x20   // Deleting the newer one does not bring the older one back.\n\
+         \x20   old = table.new(position.middle_left, 1, 1)\n\
+         \x20   table.cell(old, 0, 0, \"old\")\n\
+         \x20   table.delete(table.new(position.middle_left, 1, 1))\n\
+         \x20   // `force_overlay` has positions of its own.\n\
+         \x20   plain = table.new(position.middle_right, 1, 1)\n\
+         \x20   forced = table.new(position.middle_right, 1, 1, force_overlay = true)\n\
+         \x20   alive := array.size(table.all)",
+        3,
+    );
+    assert_eq!(value(&session, "held"), RuntimeValue::Bool(false));
+    assert_eq!(value(&session, "alive"), RuntimeValue::Int(5));
+    let tables = session.output().tables;
+    let held: Vec<_> = tables
+        .iter()
+        .map(|table| {
+            let cell = table.cells.first();
+            (
+                table.position,
+                table.force_overlay,
+                cell.map_or("", |cell| cell.text.as_str()),
+                cell.and_then(|cell| cell.tooltip.as_deref()),
+            )
+        })
+        .collect();
+    use crate::pine::outputs::TablePosition::{BottomLeft, MiddleRight, TopLeft, TopRight};
+    assert_eq!(
+        held,
+        [
+            // Only the last bar's table is left, and only its tooltip.
+            (BottomLeft, false, "2", Some("2")),
+            (TopLeft, false, "", None),
+            (TopRight, false, "moved", None),
+            (MiddleRight, false, "", None),
+            (MiddleRight, true, "", None),
+        ]
+    );
 }
