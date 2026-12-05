@@ -17,6 +17,10 @@ read [the Android agent skill](docs/agent-skill.md) and [Rust/Android integratio
 - New Android UI text belongs in `app/src/main/res/values/strings.xml` and translated resource
   directories. Keep all Android translations beside these resources so this subproject can be
   maintained independently.
+- Group Kotlin code by feature and adapter: `feature/chart/` owns chart screen, viewport state and
+  chart UI; `feature/navigation/` owns app destinations and navigation; `data/<provider>/` owns
+  provider transports; `ui/theme/` owns app-wide visual tokens. Keep each composable or state type
+  in a file named for its responsibility rather than growing a screen file into a feature module.
 
 ## Validation
 

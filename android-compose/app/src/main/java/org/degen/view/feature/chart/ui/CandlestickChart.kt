@@ -12,9 +12,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.degen.view.feature.chart.model.ChartViewport
-import org.degen.view.feature.chart.ui.ChartColors.DownColor
-import org.degen.view.feature.chart.ui.ChartColors.GridColor
-import org.degen.view.feature.chart.ui.ChartColors.UpColor
+import org.degen.view.feature.chart.ui.ChartPalette.background as ChartBackground
+import org.degen.view.feature.chart.ui.ChartPalette.down as DownColor
+import org.degen.view.feature.chart.ui.ChartPalette.grid as GridColor
+import org.degen.view.feature.chart.ui.ChartPalette.up as UpColor
 import org.degen.view.ffi.AndroidCandle
 import java.text.NumberFormat
 import java.text.SimpleDateFormat

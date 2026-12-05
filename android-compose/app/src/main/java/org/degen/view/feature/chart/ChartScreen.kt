@@ -32,15 +32,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.withContext
 import org.degen.view.R
+import org.degen.view.data.binance.BinanceChartRepository
 import org.degen.view.data.binance.BinanceTradeEvent
-import org.degen.view.data.binance.binanceAggregateTrades
 import org.degen.view.feature.chart.model.ChartViewport
 import org.degen.view.feature.chart.ui.CandlestickChart
-import org.degen.view.feature.chart.ui.ChartColors.AxisColor
+import org.degen.view.feature.chart.ui.ChartPalette.axis as AxisColor
+import org.degen.view.feature.chart.ui.ChartPalette.background as ChartBackground
 import org.degen.view.feature.chart.ui.ChartHeader
 import org.degen.view.feature.chart.ui.ChartInstrumentBar
 import org.degen.view.feature.chart.ui.TimeframeSelector
@@ -49,12 +48,10 @@ import org.degen.view.feature.navigation.AndroidBottomNavigationBar
 import org.degen.view.feature.navigation.AndroidDestination
 import org.degen.view.feature.navigation.DestinationPlaceholder
 import org.degen.view.ffi.AndroidCandle
-import org.degen.view.ffi.applyBinanceAggTrade
-import org.degen.view.ffi.fetchBinanceCandles
 import java.text.NumberFormat
 import java.util.Locale
 
-private val Timeframes = listOf("1m", "5m", "15m", "1h", "4h", "1d")
+private val chartTimeframes = listOf("1m", "5m", "15m", "1h", "4h", "1d")
 
 @Composable
 fun ChartScreen() {
@@ -67,16 +64,14 @@ fun ChartScreen() {
     var requestId by remember { mutableIntStateOf(0) }
     var viewport by remember { mutableStateOf(ChartViewport()) }
     var destination by remember { mutableStateOf(AndroidDestination.Chart) }
-    val timeframe = Timeframes[timeframeIndex]
+    val timeframe = chartTimeframes[timeframeIndex]
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(timeframe, requestId) {
         loading = true
         error = false
         try {
-            val response = withContext(Dispatchers.IO) {
-                fetchBinanceCandles("BTCUSDT", timeframe, 160u)
-            }
+            val response = BinanceChartRepository.loadCandles("BTCUSDT", timeframe, 160u)
             candles = response
             dataTimeframe = timeframe
             viewport = ChartViewport()
@@ -97,16 +92,14 @@ fun ChartScreen() {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             liveConnected = false
             try {
-                binanceAggregateTrades("BTCUSDT").collect { event ->
+                BinanceChartRepository.observeTrades("BTCUSDT").collect { event ->
                     when (event) {
                         BinanceTradeEvent.Connected -> liveConnected = true
                         BinanceTradeEvent.Disconnected -> liveConnected = false
                         is BinanceTradeEvent.Trade -> {
                             val current = candles.lastOrNull() ?: return@collect
                             val updated = try {
-                                withContext(Dispatchers.Default) {
-                                    applyBinanceAggTrade(current, timeframe, event.payload)
-                                }
+                                BinanceChartRepository.applyTrade(current, timeframe, event.payload)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
@@ -156,7 +149,7 @@ fun ChartScreen() {
                 onRefresh = { requestId++ }
             )
             TimeframeSelector(
-                timeframes = Timeframes,
+                timeframes = chartTimeframes,
                 selectedIndex = timeframeIndex,
                 onSelect = { timeframeIndex = it }
             )

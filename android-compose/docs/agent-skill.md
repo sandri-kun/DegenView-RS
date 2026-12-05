@@ -37,6 +37,17 @@ Use this guide when adding or changing Android behavior in `android-compose/`.
   should communicate data or state.
 - Check narrow phone layouts, larger screens, dark and light themes, and accessibility semantics.
 
+## Android source layout
+
+- Keep entry and activity wiring in the app package; put feature code under `feature/<feature>/`.
+- For charts, keep screen orchestration in `ChartScreen`, viewport values in `model/`, and painter,
+  gesture, header and timeframe composables in `ui/` files named by responsibility.
+- Keep venue-specific networking in `data/<provider>/`; do not let provider socket code draw UI.
+- Put reusable destinations and bottom navigation in `feature/navigation/`. Keep app-wide theme
+  tokens in `ui/theme/`, and chart-specific paint colors beside chart UI.
+- When moving a composable, update imports and its callers. Do not retain a monolithic compatibility
+  screen or duplicate viewport state during the move.
+
 ## Generated artifacts and verification
 
 `boltffi pack android` owns `build/boltffi/kotlin` and `build/boltffi/jniLibs`. Never edit those files

@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.degen.view.R
 import org.degen.view.ffi.AndroidCandle
-import org.degen.view.feature.chart.ui.ChartColors.AxisColor
-import org.degen.view.feature.chart.ui.ChartColors.DownColor
-import org.degen.view.feature.chart.ui.ChartColors.UpColor
+import org.degen.view.feature.chart.ui.ChartPalette.axis as AxisColor
+import org.degen.view.feature.chart.ui.ChartPalette.down as DownColor
+import org.degen.view.feature.chart.ui.ChartPalette.up as UpColor
 import java.text.NumberFormat
 
 @Composable

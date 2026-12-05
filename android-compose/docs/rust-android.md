@@ -46,6 +46,12 @@ candle. The chart keeps at most 500 candles in memory. The Android picker curren
 `5m`, `15m`, `1h`, `4h` and `1d`; calendar-month live aggregation is not exposed. The other bottom
 navigation destinations are presentation placeholders, not desktop feature implementations.
 
+The Compose implementation is grouped by responsibility: `feature/chart/ChartScreen.kt` coordinates
+screen state, `feature/chart/model/` owns viewport state, `feature/chart/ui/` contains the chart
+canvas and controls, `feature/navigation/` owns app destinations, and `data/binance/` adapts history
+and WebSocket data to the Rust bridge. Keep the chart's live price annotation sourced from the newest
+candle; horizontal viewport navigation changes which candles are visible, not the quoted price.
+
 Persistence, watchlists, the full desktop chart toolset, and the rest of the desktop workflows still
 need Android-facing services and Compose screens before they are available on Android. Add each
 capability against existing Rust domain logic and document its Android-specific behavior.
