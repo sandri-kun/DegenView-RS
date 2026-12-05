@@ -42,6 +42,34 @@ pub fn fetch_binance_candles(
         .map_err(|error: ProviderError| format!("{error:?}"))
 }
 
+pub fn fetch_binance_candles_before(
+    symbol: &str,
+    timeframe: &str,
+    before_open_time_ms: i64,
+    count: usize,
+) -> Result<Vec<Kline>, String> {
+    let timeframe = Timeframe::parse(timeframe).map_err(|error| error.to_string())?;
+    let symbol = VenueSymbol::new(DataSource::Binance, symbol);
+    if symbol.as_str().is_empty() {
+        return Err("A Binance symbol is required".to_owned());
+    }
+    if before_open_time_ms <= 0 {
+        return Ok(Vec::new());
+    }
+
+    venues()
+        .binance
+        .candles()
+        .fetch(&CandleRequest::between(
+            &symbol,
+            timeframe,
+            0,
+            before_open_time_ms,
+            count,
+        ))
+        .map_err(|error: ProviderError| format!("{error:?}"))
+}
+
 fn venues() -> &'static Venues {
     static VENUES: OnceLock<Venues> = OnceLock::new();
     VENUES.get_or_init(|| {

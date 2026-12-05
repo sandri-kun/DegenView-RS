@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +34,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.degen.view.R
 import org.degen.view.data.binance.BinanceChartRepository
 import org.degen.view.data.binance.BinanceTradeEvent
 import org.degen.view.feature.chart.model.ChartViewport
+import org.degen.view.feature.chart.model.ChartHistoryState
 import org.degen.view.feature.chart.ui.CandlestickChart
 import org.degen.view.feature.chart.ui.ChartPalette.axis as AxisColor
 import org.degen.view.feature.chart.ui.ChartPalette.background as ChartBackground
@@ -63,6 +66,7 @@ fun ChartScreen() {
     var dataTimeframe by remember { mutableStateOf<String?>(null) }
     var requestId by remember { mutableIntStateOf(0) }
     var viewport by remember { mutableStateOf(ChartViewport()) }
+    var history by remember { mutableStateOf(ChartHistoryState()) }
     var destination by remember { mutableStateOf(AndroidDestination.Chart) }
     val timeframe = chartTimeframes[timeframeIndex]
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -70,6 +74,8 @@ fun ChartScreen() {
     LaunchedEffect(timeframe, requestId) {
         loading = true
         error = false
+        history = ChartHistoryState()
+        dataTimeframe = null
         try {
             val response = BinanceChartRepository.loadCandles("BTCUSDT", timeframe, 160u)
             candles = response
@@ -81,6 +87,53 @@ fun ChartScreen() {
             error = true
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(timeframe, dataTimeframe, requestId) {
+        if (dataTimeframe != timeframe) return@LaunchedEffect
+        snapshotFlow {
+            val oldest = candles.firstOrNull()?.openTimeMs
+            val firstVisible = candles.lastIndex - viewport.panBars - viewport.visibleCount
+            oldest to (oldest != null && firstVisible <= 24.0)
+        }.distinctUntilChanged().collect { (oldest, _) ->
+            if (oldest == null) return@collect
+            while (true) {
+                val nearOldest = nearOldestNow(candles, viewport)
+                val retryAt = history.retryAtMs
+                if (nearOldest && retryAt != null && System.currentTimeMillis() < retryAt) {
+                    kotlinx.coroutines.delay(retryAt - System.currentTimeMillis())
+                }
+                if (!history.shouldRequest(
+                        nearOldest = nearOldestNow(candles, viewport),
+                        held = candles.size,
+                        capacity = BinanceChartRepository.historyCapacity(),
+                        nowMs = System.currentTimeMillis(),
+                    )
+                ) break
+                val pageEnd = candles.firstOrNull()?.openTimeMs ?: break
+                history = history.copy(inFlight = true)
+                try {
+                    val page = BinanceChartRepository.loadOlderCandles("BTCUSDT", timeframe, pageEnd)
+                    val merged = BinanceChartRepository.prependHistory(candles, page)
+                    val added = merged.size - candles.size
+                    val capacity = BinanceChartRepository.historyCapacity()
+                    val trimmed = (merged.size - capacity).coerceAtLeast(0)
+                    candles = if (trimmed > 0) merged.drop(trimmed) else merged
+                    history = history.arrived(added)
+                    break
+                } catch (cancelled: CancellationException) {
+                    history = history.copy(inFlight = false)
+                    throw cancelled
+                } catch (_: Exception) {
+                    history = history.failed(
+                        System.currentTimeMillis(),
+                        BinanceChartRepository.historyRetryAfterMs(),
+                    )
+                    if (!nearOldestNow(candles, viewport)) break
+                    kotlinx.coroutines.delay(BinanceChartRepository.historyRetryAfterMs())
+                }
+            }
         }
     }
 
@@ -111,7 +164,7 @@ fun ChartScreen() {
                                 }
                                 updated.openTimeMs > current.openTimeMs -> {
                                     val next = candles + updated
-                                    val excess = (next.size - 500).coerceAtLeast(0)
+                                    val excess = (next.size - BinanceChartRepository.historyCapacity()).coerceAtLeast(0)
                                     candles = if (excess > 0) next.drop(excess) else next
                                     if (viewport.panBars > 0.0) {
                                         viewport = viewport.copy(
@@ -201,4 +254,7 @@ fun ChartScreen() {
         AndroidBottomNavigationBar(selectedDestination = destination, onSelect = { destination = it })
     }
 }
+
+private fun nearOldestNow(candles: List<AndroidCandle>, viewport: ChartViewport): Boolean =
+    candles.isNotEmpty() && candles.lastIndex - viewport.panBars - viewport.visibleCount <= 24.0
 

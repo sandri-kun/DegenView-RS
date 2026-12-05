@@ -42,9 +42,17 @@ configured Android ABIs and refreshes the generated bindings before Kotlin compi
 The chart screen loads BTCUSDT spot candles from the existing Binance market provider and consumes
 Binance aggregate trades over an Android OkHttp WebSocket. Kotlin owns connection lifecycle and
 reconnection; each trade payload crosses BoltFFI so Rust validates it and updates the current OHLCV
-candle. The chart keeps at most 500 candles in memory. The Android picker currently offers `1m`,
+candle. The chart loads an initial 160 candles, then prefetches older history and pages backward in
+1,000 candle batches as the viewport approaches the oldest held candle. Shared market-core rules set
+the 99,000 candle capacity, retry delay, page merge and deduplication behavior. Empty pages mark
+provider history as exhausted. The Android picker currently offers `1m`,
 `5m`, `15m`, `1h`, `4h` and `1d`; calendar-month live aggregation is not exposed. The other bottom
 navigation destinations are presentation placeholders, not desktop feature implementations.
+
+The history policy follows `market::history::OlderHistory`: prefetch once after the first load,
+request another page near the oldest visible bars, stop on an empty page or at the shared capacity,
+and wait 15 seconds after a failed request before retrying. Rust `market::history::prepend` owns
+page ordering and duplicate removal, so older pages cannot move or duplicate the current live tail.
 
 The Compose implementation is grouped by responsibility: `feature/chart/ChartScreen.kt` coordinates
 screen state, `feature/chart/model/` owns viewport state, `feature/chart/ui/` contains the chart
