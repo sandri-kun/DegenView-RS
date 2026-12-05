@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DegenView</string>
+    <string name="android_chart_error">无法加载市场数据。</string>
+    <string name="android_chart_retry">重试</string>
+    <string name="android_chart_empty">没有可用的蜡烛图数据。</string>
+    <string name="android_pair_name">比特币 / 泰达币</string>
+    <string name="android_nav_watchlist">自选</string>
+    <string name="android_nav_chart">图表</string>
+    <string name="android_nav_explore">发现</string>
+    <string name="android_nav_community">社区</string>
+    <string name="android_nav_menu">菜单</string>
+    <string name="android_chart_refresh">刷新图表</string>
+    <string name="android_timeframe_accessibility">周期 %1$s</string>
+    <string name="android_chart_error_detail">请检查网络连接后重试。</string>
+    <string name="android_live_connected">实时</string>
+    <string name="android_live_connecting">连接中</string>
+    <string name="android_section_description">此 Android 页面正在准备中。</string>
+</resources>

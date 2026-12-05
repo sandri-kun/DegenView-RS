@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DegenView</string>
+    <string name="android_chart_error">Не удалось загрузить рыночные данные.</string>
+    <string name="android_chart_retry">Повторить</string>
+    <string name="android_chart_empty">Нет доступных свечей.</string>
+    <string name="android_pair_name">Bitcoin / TetherUS</string>
+    <string name="android_nav_watchlist">Список</string>
+    <string name="android_nav_chart">График</string>
+    <string name="android_nav_explore">Обзор</string>
+    <string name="android_nav_community">Сообщество</string>
+    <string name="android_nav_menu">Меню</string>
+    <string name="android_chart_refresh">Обновить график</string>
+    <string name="android_timeframe_accessibility">Интервал %1$s</string>
+    <string name="android_chart_error_detail">Проверьте подключение и попробуйте снова.</string>
+    <string name="android_live_connected">ОНЛАЙН</string>
+    <string name="android_live_connecting">ПОДКЛЮЧЕНИЕ</string>
+    <string name="android_section_description">Этот раздел готовится для Android.</string>
+</resources>

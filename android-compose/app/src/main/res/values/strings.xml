@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DegenView</string>
+    <string name="android_chart_error">Unable to load market data.</string>
+    <string name="android_chart_retry">Try again</string>
+    <string name="android_chart_empty">No candles are available.</string>
+    <string name="android_pair_name">Bitcoin / TetherUS</string>
+    <string name="android_nav_watchlist">Watchlist</string>
+    <string name="android_nav_chart">Chart</string>
+    <string name="android_nav_explore">Explore</string>
+    <string name="android_nav_community">Community</string>
+    <string name="android_nav_menu">Menu</string>
+    <string name="android_chart_refresh">Refresh chart</string>
+    <string name="android_timeframe_accessibility">Timeframe %1$s</string>
+    <string name="android_chart_error_detail">Check your connection and try again.</string>
+    <string name="android_live_connected">LIVE</string>
+    <string name="android_live_connecting">CONNECTING</string>
+    <string name="android_section_description">This section is being prepared for Android.</string>
+</resources>

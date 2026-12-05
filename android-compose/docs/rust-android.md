@@ -1,0 +1,55 @@
+# Rust and Android integration
+
+Android uses a native Kotlin/Jetpack Compose shell. Shared market behavior stays in Rust. The
+`degenview-android` crate under `rust-bridge/` exposes the small Kotlin-facing API with
+BoltFFI and depends on `degenview-market-core`; it deliberately does not depend on the desktop app.
+`rust-bridge/` has its own Cargo workspace and lockfile, outside the root workspace. This keeps
+Android tooling and dependencies local to the Android project while allowing reuse of the existing
+market-core crate as a path dependency.
+
+## Build flow
+
+The Gradle `packageRustAndroid` task runs `boltffi pack android` from `rust-bridge/`. The Android
+Variant API registers its Kotlin and JNI output directories as generated sources, which wires the
+task before compilation and native-library packaging. BoltFFI produces generated Kotlin sources and
+one native library per configured Android ABI under `build/boltffi/`.
+The generated output is ignored and must not be edited or committed.
+
+Prerequisites:
+
+- Rust toolchain and Android targets for the ABIs configured by BoltFFI.
+- BoltFFI CLI matching the pinned Rust crate version in `rust-bridge/Cargo.toml`.
+- Android Studio or Android SDK, including the NDK.
+- `android-compose/local.properties` pointing to the local Android SDK (kept out of version control).
+
+From the repository root, check the Rust bridge on the host:
+
+```sh
+cargo check --manifest-path android-compose/rust-bridge/Cargo.toml
+```
+
+Build the Android debug app from `android-compose/`:
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+On Windows use `gradlew.bat :app:assembleDebug`. The Gradle build invokes BoltFFI, which builds the
+configured Android ABIs and refreshes the generated bindings before Kotlin compilation.
+
+## Current scope
+
+The chart screen loads BTCUSDT spot candles from the existing Binance market provider and consumes
+Binance aggregate trades over an Android OkHttp WebSocket. Kotlin owns connection lifecycle and
+reconnection; each trade payload crosses BoltFFI so Rust validates it and updates the current OHLCV
+candle. The chart keeps at most 500 candles in memory. The Android picker currently offers `1m`,
+`5m`, `15m`, `1h`, `4h` and `1d`; calendar-month live aggregation is not exposed. The other bottom
+navigation destinations are presentation placeholders, not desktop feature implementations.
+
+Persistence, watchlists, the full desktop chart toolset, and the rest of the desktop workflows still
+need Android-facing services and Compose screens before they are available on Android. Add each
+capability against existing Rust domain logic and document its Android-specific behavior.
+
+Do not expose the desktop `eframe` app through BoltFFI. Platform UI, Android permissions, lifecycle,
+secure storage, and background scheduling belong to Android adapters; pure market rules belong to
+the Rust core.

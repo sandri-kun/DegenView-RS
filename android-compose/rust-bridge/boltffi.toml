@@ -1,0 +1,14 @@
+[package]
+name = "degenview_android"
+
+[cargo]
+global_args = ["--locked"]
+
+[targets.android]
+enabled = true
+output = "../build/boltffi"
+min_sdk = 24
+
+[targets.android.kotlin]
+package = "org.degen.view.ffi"
+api_style = "top_level"

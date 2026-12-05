@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DegenView</string>
+    <string name="android_chart_error">No se pudieron cargar los datos del mercado.</string>
+    <string name="android_chart_retry">Reintentar</string>
+    <string name="android_chart_empty">No hay velas disponibles.</string>
+    <string name="android_pair_name">Bitcoin / TetherUS</string>
+    <string name="android_nav_watchlist">Seguimiento</string>
+    <string name="android_nav_chart">Gráfico</string>
+    <string name="android_nav_explore">Explorar</string>
+    <string name="android_nav_community">Comunidad</string>
+    <string name="android_nav_menu">Menú</string>
+    <string name="android_chart_refresh">Actualizar gráfico</string>
+    <string name="android_timeframe_accessibility">Intervalo %1$s</string>
+    <string name="android_chart_error_detail">Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="android_live_connected">EN VIVO</string>
+    <string name="android_live_connecting">CONECTANDO</string>
+    <string name="android_section_description">Esta sección se está preparando para Android.</string>
+</resources>
