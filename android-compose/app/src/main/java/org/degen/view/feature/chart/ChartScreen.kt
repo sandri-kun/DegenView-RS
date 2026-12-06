@@ -51,6 +51,7 @@ import org.degen.view.feature.chart.ui.ChartHeader
 import org.degen.view.feature.chart.ui.ChartInstrumentBar
 import org.degen.view.feature.chart.ui.PineIndicatorDialog
 import org.degen.view.feature.chart.ui.PineIndicatorOverlay
+import org.degen.view.feature.chart.ui.PineIndicatorDrawings
 import org.degen.view.feature.chart.ui.PineIndicatorPane
 import org.degen.view.feature.chart.ui.TimeframeSelector
 import org.degen.view.feature.chart.ui.chartGestures
@@ -248,6 +249,7 @@ fun ChartScreen() {
                             modifier = Modifier.fillMaxSize().chartGestures(candles, timeframe, viewport) { viewport = it }
                         )
                         pineOutput?.let { output ->
+                            PineIndicatorDrawings(candles, viewport, output, Modifier.fillMaxSize())
                             PineIndicatorOverlay(candles, viewport, output, Modifier.fillMaxSize())
                         }
                     }

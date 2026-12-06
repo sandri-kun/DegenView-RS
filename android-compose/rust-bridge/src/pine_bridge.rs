@@ -61,6 +61,41 @@ pub struct PineColorSeries {
 
 #[data]
 #[derive(Clone)]
+pub struct PineLine {
+    pub id: u32,
+    pub x1: i64,
+    pub y1: f64,
+    pub x2: i64,
+    pub y2: f64,
+    pub color: u32,
+    pub width: u32,
+    pub style: String,
+    pub extend: String,
+    pub time_anchored: bool,
+    pub force_overlay: bool,
+}
+
+#[data]
+#[derive(Clone)]
+pub struct PineBox {
+    pub id: u32,
+    pub left: i64,
+    pub top: f64,
+    pub right: i64,
+    pub bottom: f64,
+    pub border_color: u32,
+    pub has_border: bool,
+    pub border_width: u32,
+    pub background_color: u32,
+    pub has_background: bool,
+    pub border_style: String,
+    pub extend: String,
+    pub time_anchored: bool,
+    pub force_overlay: bool,
+}
+
+#[data]
+#[derive(Clone)]
 pub struct PineIndicatorOutput {
     pub overlay: bool,
     pub bar_count: u32,
@@ -69,6 +104,8 @@ pub struct PineIndicatorOutput {
     pub hlines: Vec<PineHLine>,
     pub backgrounds: Vec<PineColorSeries>,
     pub bar_colors: Vec<PineColorSeries>,
+    pub lines: Vec<PineLine>,
+    pub boxes: Vec<PineBox>,
 }
 
 #[export]
@@ -249,15 +286,46 @@ pub fn run_pine_indicator(
                 display: line.display,
             })
             .collect(),
-        backgrounds: output
-            .backgrounds
+        backgrounds: output.backgrounds.into_iter().map(color_series).collect(),
+        bar_colors: output.bar_colors.into_iter().map(color_series).collect(),
+        lines: output
+            .lines
             .into_iter()
-            .map(color_series)
+            .filter(crate::pine::outputs::LineOutput::is_complete)
+            .map(|line| PineLine {
+                id: line.id.min(u32::MAX as usize) as u32,
+                x1: line.x1,
+                y1: line.y1,
+                x2: line.x2,
+                y2: line.y2,
+                color: line.color,
+                width: line.width.min(u32::MAX as usize) as u32,
+                style: line_style_name(line.style).to_owned(),
+                extend: line.extend.pine_name().to_owned(),
+                time_anchored: line.time_anchored,
+                force_overlay: line.force_overlay,
+            })
             .collect(),
-        bar_colors: output
-            .bar_colors
+        boxes: output
+            .boxes
             .into_iter()
-            .map(color_series)
+            .filter(crate::pine::outputs::BoxOutput::is_complete)
+            .map(|boxed| PineBox {
+                id: boxed.id.min(u32::MAX as usize) as u32,
+                left: boxed.left,
+                top: boxed.top,
+                right: boxed.right,
+                bottom: boxed.bottom,
+                border_color: boxed.border_color.unwrap_or_default(),
+                has_border: boxed.border_color.is_some(),
+                border_width: boxed.border_width.min(u32::MAX as usize) as u32,
+                background_color: boxed.background_color.unwrap_or_default(),
+                has_background: boxed.background_color.is_some(),
+                border_style: line_style_name(boxed.border_style).to_owned(),
+                extend: boxed.extend.pine_name().to_owned(),
+                time_anchored: boxed.time_anchored,
+                force_overlay: boxed.force_overlay,
+            })
             .collect(),
     })
 }
@@ -416,5 +484,16 @@ fn plot_style_name(style: PlotStyle) -> &'static str {
         PlotStyle::Circles => "circles",
         PlotStyle::Cross => "cross",
         PlotStyle::SteplineDiamond => "stepline_diamond",
+    }
+}
+
+fn line_style_name(style: crate::pine::outputs::LineStyle) -> &'static str {
+    match style {
+        crate::pine::outputs::LineStyle::Solid => "solid",
+        crate::pine::outputs::LineStyle::Dotted => "dotted",
+        crate::pine::outputs::LineStyle::Dashed => "dashed",
+        crate::pine::outputs::LineStyle::ArrowLeft => "arrow_left",
+        crate::pine::outputs::LineStyle::ArrowRight => "arrow_right",
+        crate::pine::outputs::LineStyle::ArrowBoth => "arrow_both",
     }
 }

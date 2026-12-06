@@ -63,8 +63,8 @@ candle; horizontal viewport navigation changes which candles are visible, not th
 Pine indicators run in the vendored upstream Pine compiler/runtime through
 `rust-bridge/src/pine_bridge.rs`. The chart's Indicators control accepts Pine v6 source, reads scalar
 input defaults, allows those values to be edited, and runs the indicator over the current candle
-history. Plot, hline, bgcolor and barcolor outputs are drawn in Compose. The Android Pine source
-snapshot and its refresh procedure are documented in [Pine upstream](pine-upstream.md). Android
+history. Plot, hline, bgcolor, barcolor, and overlay line/box drawings are drawn in Compose. The
+Android Pine source snapshot and its refresh procedure are documented in [Pine upstream](pine-upstream.md). Android
 currently supplies no imported Pine libraries; its local `request.security()` provider serves the chart symbol at the
 active timeframe and aggregates higher integer-multiple timeframes through one week from chart
 candles. Lower-timeframe, longer/calendar timeframe and other-symbol requests remain unavailable.
