@@ -7,6 +7,8 @@ import org.degen.view.ffi.PineIndicatorOutput
 import org.degen.view.ffi.PineInput
 import org.degen.view.ffi.pineIndicatorInputs
 import org.degen.view.ffi.runPineIndicator
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal object PineChartRepository {
     suspend fun inputs(source: String): List<PineInput> = withContext(Dispatchers.Default) {
@@ -20,9 +22,21 @@ internal object PineChartRepository {
         timeframe: String,
         inputsJson: String,
     ): PineIndicatorOutput = withContext(Dispatchers.Default) {
+        val candlesJson = JSONArray().apply {
+            candles.forEach { candle ->
+                put(JSONObject().apply {
+                    put("open_time_ms", candle.openTimeMs)
+                    put("open", candle.open)
+                    put("high", candle.high)
+                    put("low", candle.low)
+                    put("close", candle.close)
+                    put("volume", candle.volume)
+                })
+            }
+        }.toString()
         runPineIndicator(
             source = source,
-            candles = candles,
+            candlesJson = candlesJson,
             symbol = symbol,
             timeframe = timeframe,
             inputJson = inputsJson,

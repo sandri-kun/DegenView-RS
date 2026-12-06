@@ -92,14 +92,28 @@ pub fn pine_indicator_inputs(source: &str) -> Result<Vec<PineInput>, String> {
 #[export]
 pub fn run_pine_indicator(
     source: &str,
-    candles: Vec<crate::AndroidCandle>,
+    candles_json: &str,
     symbol: &str,
     timeframe: &str,
     input_json: &str,
     now_ms: i64,
 ) -> Result<PineIndicatorOutput, String> {
+    // BoltFFI's Android record-vector input currently reaches Rust with an invalid slice
+    // pointer/length pair. Keep this boundary as a string and decode records on the Rust side.
+    let candles: Vec<PineCandleInput> = serde_json::from_str(candles_json)
+        .map_err(|error| format!("Invalid Pine candles JSON: {error}"))?;
     if candles.is_empty() {
         return Err("Pine requires at least one candle".to_owned());
+    }
+    if candles.iter().any(|candle| {
+        !candle.open.is_finite()
+            || !candle.high.is_finite()
+            || !candle.low.is_finite()
+            || !candle.close.is_finite()
+            || !candle.volume.is_finite()
+            || candle.high < candle.low
+    }) {
+        return Err("Pine candles contain invalid OHLCV values".to_owned());
     }
     let first_bar_index = candles.len().saturating_sub(10_000);
     let candles = candles
@@ -226,6 +240,16 @@ pub fn run_pine_indicator(
             })
             .collect(),
     })
+}
+
+#[derive(serde::Deserialize)]
+struct PineCandleInput {
+    open_time_ms: i64,
+    open: f64,
+    high: f64,
+    low: f64,
+    close: f64,
+    volume: f64,
 }
 
 struct ChartSecurityProvider {
