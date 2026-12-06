@@ -87,6 +87,7 @@ fun ChartScreen() {
     LaunchedEffect(timeframe, requestId) {
         loading = true
         error = false
+        pineOutput = null
         history = ChartHistoryState()
         dataTimeframe = null
         try {
