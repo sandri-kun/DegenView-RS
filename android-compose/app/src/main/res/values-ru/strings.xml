@@ -23,4 +23,5 @@
     <string name="android_pine_run">Запустить индикатор</string>
     <string name="android_pine_close">Закрыть</string>
     <string name="android_pine_active">Индикатор Pine включён</string>
+    <string name="android_pine_remove">Удалить</string>
 </resources>

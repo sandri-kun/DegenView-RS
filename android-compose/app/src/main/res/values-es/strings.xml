@@ -23,4 +23,5 @@
     <string name="android_pine_run">Ejecutar indicador</string>
     <string name="android_pine_close">Cerrar</string>
     <string name="android_pine_active">Indicador Pine activo</string>
+    <string name="android_pine_remove">Quitar</string>
 </resources>

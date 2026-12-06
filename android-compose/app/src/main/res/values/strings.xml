@@ -23,4 +23,5 @@
     <string name="android_pine_run">Run indicator</string>
     <string name="android_pine_close">Close</string>
     <string name="android_pine_active">Pine indicator active</string>
+    <string name="android_pine_remove">Remove</string>
 </resources>

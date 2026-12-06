@@ -1,5 +1,5 @@
+use crate::{AndroidCandle, market_runtime};
 use boltffi::export;
-use crate::{market_runtime, AndroidCandle};
 
 /// Fetches a bounded candle series using the shared market provider and timeframe planner.
 #[export]
@@ -76,4 +76,3 @@ fn map_candles(candles: Vec<degenview_market_core::Kline>) -> Vec<AndroidCandle>
         })
         .collect()
 }
-

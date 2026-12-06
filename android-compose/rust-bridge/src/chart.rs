@@ -1,5 +1,5 @@
-use boltffi::export;
 use crate::AndroidCandle;
+use boltffi::export;
 
 /// Applies one Binance aggregate trade to the current candle, opening the next bucket if needed.
 #[export]

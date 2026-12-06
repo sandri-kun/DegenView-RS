@@ -32,6 +32,7 @@ pub struct PinePlot {
     pub hist_base: f64,
     pub offset: i64,
     pub force_overlay: bool,
+    pub display: u32,
     pub values: Vec<f64>,
     pub valid: Vec<bool>,
 }
@@ -147,7 +148,11 @@ pub fn run_pine_indicator(
             .into_iter()
             .map(|plot| {
                 let valid: Vec<bool> = plot.values.iter().map(Option::is_some).collect();
-                let values = plot.values.into_iter().map(Option::unwrap_or_default).collect();
+                let values = plot
+                    .values
+                    .into_iter()
+                    .map(Option::unwrap_or_default)
+                    .collect();
                 PinePlot {
                     id: plot.id.min(u32::MAX as usize) as u32,
                     title: plot.title.unwrap_or_default(),
@@ -157,6 +162,7 @@ pub fn run_pine_indicator(
                     hist_base: plot.hist_base,
                     offset: plot.offset,
                     force_overlay: plot.force_overlay,
+                    display: plot.display,
                     values,
                     valid,
                 }
@@ -168,10 +174,7 @@ pub fn run_pine_indicator(
 fn parse_input(value: &serde_json::Value, kind: ValueType) -> Result<InputValue, String> {
     let invalid = || format!("Input value does not match Pine type {}", kind.name());
     match kind {
-        ValueType::Int | ValueType::Time => value
-            .as_i64()
-            .map(InputValue::Int)
-            .ok_or_else(invalid),
+        ValueType::Int | ValueType::Time => value.as_i64().map(InputValue::Int).ok_or_else(invalid),
         ValueType::Float => value
             .as_f64()
             .filter(|number| number.is_finite())
@@ -187,7 +190,10 @@ fn parse_input(value: &serde_json::Value, kind: ValueType) -> Result<InputValue,
             .filter(|value| *value <= u32::MAX as u64)
             .map(|value| InputValue::Color(value as u32))
             .ok_or_else(invalid),
-        _ => Err(format!("Pine input type {} cannot be changed from Android", kind.name())),
+        _ => Err(format!(
+            "Pine input type {} cannot be changed from Android",
+            kind.name()
+        )),
     }
 }
 

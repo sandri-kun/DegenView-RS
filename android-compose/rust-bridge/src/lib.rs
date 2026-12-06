@@ -7,9 +7,11 @@ mod chart;
 mod market;
 mod market_runtime;
 mod pine_bridge;
+#[allow(dead_code, unused_imports)]
 mod pine_model;
 pub use pine_model::{clock, i18n, model};
 
+#[allow(dead_code, unused_imports, unexpected_cfgs)]
 #[path = "../upstream/pine/mod.rs"]
 mod pine;
 scaffolding!();
@@ -50,4 +52,7 @@ pub fn supported_timeframe_count() -> u32 {
 }
 
 pub use chart::apply_binance_agg_trade;
-pub use market::{fetch_binance_candles, fetch_binance_candles_before, history_capacity, history_page_size, history_retry_after_ms};
+pub use market::{
+    fetch_binance_candles, fetch_binance_candles_before, history_capacity, history_page_size,
+    history_retry_after_ms,
+};

@@ -60,6 +60,15 @@ canvas and controls, `feature/navigation/` owns app destinations, and `data/bina
 and WebSocket data to the Rust bridge. Keep the chart's live price annotation sourced from the newest
 candle; horizontal viewport navigation changes which candles are visible, not the quoted price.
 
+Pine indicators run in the vendored upstream Pine compiler/runtime through
+`rust-bridge/src/pine_bridge.rs`. The chart's Indicators control accepts Pine v6 source, reads scalar
+input defaults, allows those values to be edited, and runs the indicator over the current candle
+history. Plot and overlay outputs are drawn in Compose. The Android Pine source snapshot and its
+refresh procedure are documented in [Pine upstream](pine-upstream.md). Android currently supplies
+no imported Pine libraries or `request.security()` data provider, and only scalar inputs can be
+edited in its script dialog; the source is still compiled and evaluated by the shared upstream
+engine rather than a second Pine implementation.
+
 Persistence, watchlists, the full desktop chart toolset, and the rest of the desktop workflows still
 need Android-facing services and Compose screens before they are available on Android. Add each
 capability against existing Rust domain logic and document its Android-specific behavior.

@@ -47,7 +47,7 @@ internal fun PineIndicatorOverlay(
         fun y(price: Double) = chartBottom - ((price - paddedLow) / paddedRange).toFloat() * chartHeight
         val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
 
-        output.plots.filter { output.overlay || it.forceOverlay }.forEach { plot ->
+        output.plots.filter { (it.display and 1u) != 0u && (output.overlay || it.forceOverlay) }.forEach { plot ->
             drawPlot(plot, start, end, rightIndex, slot, ::y)
         }
     }
@@ -62,7 +62,7 @@ internal fun PineIndicatorPane(
 ) {
     Canvas(modifier) {
         if (candles.isEmpty()) return@Canvas
-        val plots = output.plots.filterNot { output.overlay || it.forceOverlay }
+        val plots = output.plots.filter { (it.display and 1u) != 0u && !output.overlay && !it.forceOverlay }
         val axisWidth = 78.dp.toPx()
         val left = 4.dp.toPx()
         val right = size.width - axisWidth
@@ -75,7 +75,10 @@ internal fun PineIndicatorPane(
         val visibleValues = plots.flatMap { plot ->
             (start until end).mapNotNull { index ->
                 val plotIndex = index.toLong() - plot.offset
-                plot.values.getOrNull(plotIndex.toInt())?.takeIf { plot.valid.getOrNull(plotIndex.toInt()) == true && it.isFinite() }
+                if (plotIndex < 0 || plotIndex >= plot.values.size) null
+                else plot.values[plotIndex.toInt()].takeIf {
+                    plot.valid.getOrNull(plotIndex.toInt()) == true && it.isFinite()
+                }
             }
         }
         if (visibleValues.isEmpty()) return@Canvas
@@ -108,7 +111,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
     )
     val stroke = (plot.lineWidth.toFloat().coerceAtLeast(1f)).dp.toPx()
     var previous: Offset? = null
-    var previousIndex = -1
     for (candleIndex in start until end) {
         val plotIndexLong = candleIndex.toLong() - plot.offset
         if (plotIndexLong < 0 || plotIndexLong >= plot.values.size) {
@@ -136,18 +138,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
             }
             else -> previous?.let { prior ->
                 if (plot.style.startsWith("stepline")) {
-                    val priorX = chartRight - (rightIndex - previousIndex + 0.5).toFloat() * slot
                     drawLine(color, prior, Offset(point.x, prior.y), stroke)
                     drawLine(color, Offset(point.x, prior.y), point, stroke)
+                    if (plot.style == "stepline_diamond") {
+                        drawCircle(color, radius = stroke * 1.7f, center = point)
+                    }
                 } else {
+                    if (plot.style == "area") {
+                        val area = Path().apply {
+                            moveTo(prior.x, y(plot.histBase))
+                            lineTo(prior.x, prior.y)
+                            lineTo(point.x, point.y)
+                            lineTo(point.x, y(plot.histBase))
+                            close()
+                        }
+                        drawPath(area, color.copy(alpha = 0.18f))
+                    }
                     drawLine(color, prior, point, stroke)
                 }
             }
         }
-        if (plot.style == "area" && previous == null) {
-            drawLine(color.copy(alpha = 0.25f), Offset(point.x, y(plot.histBase)), point, stroke * 4f)
-        }
         previous = point
-        previousIndex = candleIndex
     }
 }

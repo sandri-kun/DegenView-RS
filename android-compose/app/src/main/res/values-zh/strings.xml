@@ -23,4 +23,5 @@
     <string name="android_pine_run">运行指标</string>
     <string name="android_pine_close">关闭</string>
     <string name="android_pine_active">Pine 指标已启用</string>
+    <string name="android_pine_remove">移除</string>
 </resources>

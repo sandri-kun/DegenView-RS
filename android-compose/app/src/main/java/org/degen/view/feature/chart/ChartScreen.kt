@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -35,9 +37,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import org.degen.view.R
 import org.degen.view.data.binance.BinanceChartRepository
 import org.degen.view.data.binance.BinanceTradeEvent
+import org.degen.view.data.pine.PineChartRepository
 import org.degen.view.feature.chart.model.ChartViewport
 import org.degen.view.feature.chart.model.ChartHistoryState
 import org.degen.view.feature.chart.ui.CandlestickChart
@@ -45,12 +49,16 @@ import org.degen.view.feature.chart.ui.ChartPalette.axis as AxisColor
 import org.degen.view.feature.chart.ui.ChartPalette.background as ChartBackground
 import org.degen.view.feature.chart.ui.ChartHeader
 import org.degen.view.feature.chart.ui.ChartInstrumentBar
+import org.degen.view.feature.chart.ui.PineIndicatorDialog
+import org.degen.view.feature.chart.ui.PineIndicatorOverlay
+import org.degen.view.feature.chart.ui.PineIndicatorPane
 import org.degen.view.feature.chart.ui.TimeframeSelector
 import org.degen.view.feature.chart.ui.chartGestures
 import org.degen.view.feature.navigation.AndroidBottomNavigationBar
 import org.degen.view.feature.navigation.AndroidDestination
 import org.degen.view.feature.navigation.DestinationPlaceholder
 import org.degen.view.ffi.AndroidCandle
+import org.degen.view.ffi.PineIndicatorOutput
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -68,6 +76,11 @@ fun ChartScreen() {
     var viewport by remember { mutableStateOf(ChartViewport()) }
     var history by remember { mutableStateOf(ChartHistoryState()) }
     var destination by remember { mutableStateOf(AndroidDestination.Chart) }
+    var showPineDialog by remember { mutableStateOf(false) }
+    var pineSource by remember { mutableStateOf<String?>(null) }
+    var pineInputsJson by remember { mutableStateOf("{}") }
+    var pineOutput by remember { mutableStateOf<PineIndicatorOutput?>(null) }
+    var pineError by remember { mutableStateOf<String?>(null) }
     val timeframe = chartTimeframes[timeframeIndex]
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -182,6 +195,20 @@ fun ChartScreen() {
         }
     }
 
+    LaunchedEffect(candles, timeframe, pineSource, pineInputsJson) {
+        val source = pineSource ?: return@LaunchedEffect
+        if (candles.isEmpty()) return@LaunchedEffect
+        delay(150)
+        try {
+            pineOutput = PineChartRepository.run(source, candles, "BTCUSDT", timeframe, pineInputsJson)
+            pineError = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            pineError = failure.message ?: "Pine indicator failed"
+        }
+    }
+
     val latest = candles.lastOrNull()
     val previous = candles.getOrNull(candles.lastIndex - 1)
     val change = if (latest != null && previous != null && previous.close != 0.0) {
@@ -207,47 +234,85 @@ fun ChartScreen() {
                 onSelect = { timeframeIndex = it }
             )
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (candles.isNotEmpty()) {
-                    CandlestickChart(
-                        candles = candles,
-                        viewport = viewport,
-                        numberFormat = numberFormat,
-                        modifier = Modifier.fillMaxSize().chartGestures(candles, timeframe, viewport) { viewport = it }
-                    )
-                }
-                if (loading && candles.isEmpty()) {
-                    CircularProgressIndicator(
-                        Modifier.align(Alignment.Center).size(28.dp),
-                        color = AxisColor,
-                        strokeWidth = 2.dp
-                    )
-                }
-                if (error && candles.isEmpty()) {
-                    Column(
-                        Modifier.align(Alignment.Center).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(stringResource(R.string.android_chart_error), color = Color.White)
-                        Text(stringResource(R.string.android_chart_error_detail), color = AxisColor, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { requestId++ }) {
-                            Text(stringResource(R.string.android_chart_retry), color = Color.White)
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (candles.isNotEmpty()) {
+                        CandlestickChart(
+                            candles = candles,
+                            viewport = viewport,
+                            numberFormat = numberFormat,
+                            modifier = Modifier.fillMaxSize().chartGestures(candles, timeframe, viewport) { viewport = it }
+                        )
+                        pineOutput?.let { output ->
+                            PineIndicatorOverlay(candles, viewport, output, Modifier.fillMaxSize())
                         }
                     }
+                    if (loading && candles.isEmpty()) {
+                        CircularProgressIndicator(
+                            Modifier.align(Alignment.Center).size(28.dp),
+                            color = AxisColor,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    if (error && candles.isEmpty()) {
+                        Column(
+                            Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(stringResource(R.string.android_chart_error), color = Color.White)
+                            Text(stringResource(R.string.android_chart_error_detail), color = AxisColor, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { requestId++ }) {
+                                Text(stringResource(R.string.android_chart_retry), color = Color.White)
+                            }
+                        }
+                    }
+                    if (!loading && !error && candles.isEmpty()) {
+                        Text(stringResource(R.string.android_chart_empty), Modifier.align(Alignment.Center), color = AxisColor)
+                    }
+                    if (loading && candles.isNotEmpty()) {
+                        CircularProgressIndicator(
+                            Modifier.align(Alignment.TopEnd).padding(12.dp).size(16.dp),
+                            color = AxisColor,
+                            strokeWidth = 1.5.dp
+                        )
+                    }
                 }
-                if (!loading && !error && candles.isEmpty()) {
-                    Text(stringResource(R.string.android_chart_empty), Modifier.align(Alignment.Center), color = AxisColor)
-                }
-                if (loading && candles.isNotEmpty()) {
-                    CircularProgressIndicator(
-                        Modifier.align(Alignment.TopEnd).padding(12.dp).size(16.dp),
-                        color = AxisColor,
-                        strokeWidth = 1.5.dp
-                    )
+                if (pineOutput?.overlay == false && candles.isNotEmpty()) {
+                    PineIndicatorPane(candles, viewport, pineOutput!!, Modifier.fillMaxWidth().height(145.dp))
                 }
             }
-            ChartInstrumentBar(timeframe = timeframe)
+            ChartInstrumentBar(timeframe = timeframe, onIndicatorsClick = { showPineDialog = true })
+            if (pineOutput != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.android_pine_active), color = AxisColor, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        pineSource = null
+                        pineOutput = null
+                        pineError = null
+                    }) { Text(stringResource(R.string.android_pine_remove), color = AxisColor) }
+                }
+            }
+            pineError?.let { message ->
+                Text(message, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (showPineDialog && candles.isNotEmpty()) {
+                PineIndicatorDialog(
+                    candles = candles,
+                    timeframe = timeframe,
+                    onDismiss = { showPineDialog = false },
+                    onApplied = { source, inputJson ->
+                        pineSource = source
+                        pineInputsJson = inputJson
+                        pineError = null
+                        showPineDialog = false
+                    }
+                )
+            }
         } else {
             DestinationPlaceholder(destination = destination, modifier = Modifier.weight(1f))
         }

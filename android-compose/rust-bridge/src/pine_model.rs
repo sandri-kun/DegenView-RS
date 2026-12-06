@@ -2,12 +2,16 @@
 
 #[macro_export]
 macro_rules! tr {
-    ($text:literal) => { $text };
+    ($text:literal) => {
+        $text
+    };
 }
 
 #[macro_export]
 macro_rules! tr_c {
-    ($context:literal, $text:literal) => { $text };
+    ($context:literal, $text:literal) => {
+        $text
+    };
 }
 
 pub mod i18n {
