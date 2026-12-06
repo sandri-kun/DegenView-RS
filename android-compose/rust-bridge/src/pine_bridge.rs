@@ -96,6 +96,45 @@ pub struct PineBox {
 
 #[data]
 #[derive(Clone)]
+pub struct PineMarker {
+    pub id: u32,
+    pub kind: String,
+    pub values: Vec<bool>,
+    pub character: String,
+    pub color: u32,
+    pub location: String,
+    pub style: String,
+    pub prices: Vec<f64>,
+    pub price_valid: Vec<bool>,
+    pub colors: Vec<u32>,
+    pub color_valid: Vec<bool>,
+    pub size: u32,
+    pub texts: Vec<String>,
+    pub text_valid: Vec<bool>,
+    pub text_colors: Vec<u32>,
+    pub text_color_valid: Vec<bool>,
+    pub display: u32,
+    pub force_overlay: bool,
+}
+
+#[data]
+#[derive(Clone)]
+pub struct PineArrow {
+    pub id: u32,
+    pub values: Vec<f64>,
+    pub valid: Vec<bool>,
+    pub up_colors: Vec<u32>,
+    pub up_color_valid: Vec<bool>,
+    pub down_colors: Vec<u32>,
+    pub down_color_valid: Vec<bool>,
+    pub min_height: f64,
+    pub max_height: f64,
+    pub display: u32,
+    pub force_overlay: bool,
+}
+
+#[data]
+#[derive(Clone)]
 pub struct PineIndicatorOutput {
     pub overlay: bool,
     pub bar_count: u32,
@@ -106,6 +145,8 @@ pub struct PineIndicatorOutput {
     pub bar_colors: Vec<PineColorSeries>,
     pub lines: Vec<PineLine>,
     pub boxes: Vec<PineBox>,
+    pub markers: Vec<PineMarker>,
+    pub arrows: Vec<PineArrow>,
 }
 
 #[export]
@@ -327,6 +368,8 @@ pub fn run_pine_indicator(
                 force_overlay: boxed.force_overlay,
             })
             .collect(),
+        markers: output.markers.into_iter().map(marker_output).collect(),
+        arrows: output.arrows.into_iter().map(arrow_output).collect(),
     })
 }
 
@@ -341,6 +384,103 @@ fn color_series(series: crate::pine::outputs::ColorOutput) -> PineColorSeries {
         id: series.id.min(u32::MAX as usize) as u32,
         colors,
         valid,
+    }
+}
+
+fn marker_output(marker: crate::pine::outputs::MarkerOutput) -> PineMarker {
+    let price_valid = marker.prices.iter().map(Option::is_some).collect();
+    let prices = marker
+        .prices
+        .iter()
+        .map(|price| price.unwrap_or_default())
+        .collect();
+    let color_valid = marker.colors.iter().map(Option::is_some).collect();
+    let colors = marker
+        .colors
+        .iter()
+        .map(|color| color.unwrap_or_default())
+        .collect();
+    let text_valid = marker.texts.iter().map(Option::is_some).collect();
+    let texts = marker
+        .texts
+        .iter()
+        .map(|text| text.clone().unwrap_or_default())
+        .collect();
+    let text_color_valid = marker.text_colors.iter().map(Option::is_some).collect();
+    let text_colors = marker
+        .text_colors
+        .iter()
+        .map(|color| color.unwrap_or_default())
+        .collect();
+    PineMarker {
+        id: marker.id.min(u32::MAX as usize) as u32,
+        kind: match marker.kind {
+            crate::pine::outputs::MarkerKind::Shape => "shape",
+            crate::pine::outputs::MarkerKind::Character => "character",
+        }
+        .to_owned(),
+        values: marker.values,
+        character: marker.character.unwrap_or_default(),
+        color: marker.color,
+        location: marker.location.pine_name().to_owned(),
+        style: marker.style.pine_name().to_owned(),
+        prices,
+        price_valid,
+        colors,
+        color_valid,
+        size: marker_size(marker.size),
+        texts,
+        text_valid,
+        text_colors,
+        text_color_valid,
+        display: marker.display,
+        force_overlay: marker.force_overlay,
+    }
+}
+
+fn arrow_output(arrow: crate::pine::outputs::ArrowOutput) -> PineArrow {
+    let valid = arrow.values.iter().map(Option::is_some).collect();
+    let values = arrow
+        .values
+        .iter()
+        .map(|value| value.unwrap_or_default())
+        .collect();
+    let up_color_valid = arrow.up_colors.iter().map(Option::is_some).collect();
+    let up_colors = arrow
+        .up_colors
+        .iter()
+        .map(|color| color.unwrap_or_default())
+        .collect();
+    let down_color_valid = arrow.down_colors.iter().map(Option::is_some).collect();
+    let down_colors = arrow
+        .down_colors
+        .iter()
+        .map(|color| color.unwrap_or_default())
+        .collect();
+    PineArrow {
+        id: arrow.id.min(u32::MAX as usize) as u32,
+        values,
+        valid,
+        up_colors,
+        up_color_valid,
+        down_colors,
+        down_color_valid,
+        min_height: arrow.min_height,
+        max_height: arrow.max_height,
+        display: arrow.display,
+        force_overlay: arrow.force_overlay,
+    }
+}
+
+fn marker_size(size: crate::pine::outputs::Size) -> u32 {
+    match size {
+        crate::pine::outputs::Size::Auto => 9,
+        crate::pine::outputs::Size::Tiny => 5,
+        crate::pine::outputs::Size::Small => 7,
+        crate::pine::outputs::Size::Normal => 10,
+        crate::pine::outputs::Size::Large => 14,
+        crate::pine::outputs::Size::Huge => 18,
+        crate::pine::outputs::Size::Points(points) => u32::from(points).clamp(4, 48),
     }
 }
 

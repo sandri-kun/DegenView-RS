@@ -52,6 +52,7 @@ import org.degen.view.feature.chart.ui.ChartInstrumentBar
 import org.degen.view.feature.chart.ui.PineIndicatorDialog
 import org.degen.view.feature.chart.ui.PineIndicatorOverlay
 import org.degen.view.feature.chart.ui.PineIndicatorDrawings
+import org.degen.view.feature.chart.ui.PineIndicatorMarkers
 import org.degen.view.feature.chart.ui.PineIndicatorPane
 import org.degen.view.feature.chart.ui.TimeframeSelector
 import org.degen.view.feature.chart.ui.chartGestures
@@ -251,6 +252,7 @@ fun ChartScreen() {
                         pineOutput?.let { output ->
                             PineIndicatorDrawings(candles, viewport, output, Modifier.fillMaxSize())
                             PineIndicatorOverlay(candles, viewport, output, Modifier.fillMaxSize())
+                            PineIndicatorMarkers(candles, viewport, output, pane = false, modifier = Modifier.fillMaxSize())
                         }
                     }
                     if (loading && candles.isEmpty()) {
@@ -285,7 +287,10 @@ fun ChartScreen() {
                     }
                 }
                 if (pineOutput?.overlay == false && candles.isNotEmpty()) {
-                    PineIndicatorPane(candles, viewport, pineOutput!!, Modifier.fillMaxWidth().height(145.dp))
+                    Box(Modifier.fillMaxWidth().height(145.dp)) {
+                        PineIndicatorPane(candles, viewport, pineOutput!!, Modifier.fillMaxSize())
+                        PineIndicatorMarkers(candles, viewport, pineOutput!!, pane = true, modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
             ChartInstrumentBar(timeframe = timeframe, onIndicatorsClick = { showPineDialog = true })

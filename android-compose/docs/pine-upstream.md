@@ -43,7 +43,8 @@ of silently dropping the Android patch.
 The Android model shim intentionally supplies Android-neutral defaults and a small alert message
 adapter. It does not import desktop UI, storage, networking or application coordination. Keep
 bridge calls off Compose's main thread. The Compose chart draws plot, horizontal-line, `bgcolor()`
-and `barcolor()` outputs, plus overlay `line.new()` and `box.new()` drawings. Fills, labels, tables,
+and `barcolor()` outputs, `plotshape()`, `plotchar()` and `plotarrow()` markers, plus overlay
+`line.new()` and `box.new()` drawings. Fills, labels, tables,
 and drawing objects inside an indicator pane are not connected to the Android chart yet.
 The local `request.security()` provider serves the chart's symbol at its current timeframe and
 aggregates integer multiples from chart candles through one week. Lower-timeframe, longer/calendar
