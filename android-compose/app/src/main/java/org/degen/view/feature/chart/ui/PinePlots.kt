@@ -4,16 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import org.degen.view.feature.chart.model.ChartViewport
 import org.degen.view.ffi.AndroidCandle
 import org.degen.view.ffi.PineIndicatorOutput
 import org.degen.view.ffi.PinePlot
 import kotlin.math.max
-import kotlin.math.min
 
 @Composable
 internal fun PineIndicatorOverlay(
@@ -48,7 +47,12 @@ internal fun PineIndicatorOverlay(
         val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
 
         output.plots.filter { (it.display and 1u) != 0u && (output.overlay || it.forceOverlay) }.forEach { plot ->
-            drawPlot(plot, start, end, rightIndex, slot, ::y)
+            drawPlot(plot, output.firstBarIndex.toLong(), start, end, rightIndex, slot, ::y)
+        }
+        if (output.overlay) {
+            output.hlines.filter { (it.display and 1u) != 0u }.forEach { line ->
+                drawLine(pineColor(line.color), Offset(0f, y(line.value)), Offset(chartRight, y(line.value)), line.width.toFloat().coerceIn(1f, 8f).dp.toPx())
+            }
         }
     }
 }
@@ -74,13 +78,13 @@ internal fun PineIndicatorPane(
         val end = (rightIndex.toInt() + 1).coerceIn(start + 1, candles.size)
         val visibleValues = plots.flatMap { plot ->
             (start until end).mapNotNull { index ->
-                val plotIndex = index.toLong() - plot.offset
+                val plotIndex = index.toLong() - output.firstBarIndex.toLong() - plot.offset
                 if (plotIndex < 0 || plotIndex >= plot.values.size) null
                 else plot.values[plotIndex.toInt()].takeIf {
                     plot.valid.getOrNull(plotIndex.toInt()) == true && it.isFinite()
                 }
             }
-        }
+        } + output.hlines.filter { (it.display and 1u) != 0u }.map { it.value }.filter { it.isFinite() }
         if (visibleValues.isEmpty()) return@Canvas
         val low = visibleValues.minOrNull() ?: return@Canvas
         val high = visibleValues.maxOrNull() ?: return@Canvas
@@ -89,12 +93,30 @@ internal fun PineIndicatorPane(
         val paddedSpan = span * 1.16
         fun y(value: Double) = bottom - ((value - paddedLow) / paddedSpan).toFloat() * (bottom - top)
         val slot = (right - left) / viewport.visibleCount.toFloat().coerceAtLeast(1f)
-        plots.forEach { plot -> drawPlot(plot, start, end, rightIndex, slot, ::y, left) }
+        plots.forEach { plot ->
+            drawPlot(plot, output.firstBarIndex.toLong(), start, end, rightIndex, slot, ::y, left)
+        }
+        if (!output.overlay) {
+            output.hlines.filter { (it.display and 1u) != 0u }.forEach { line ->
+                drawLine(pineColor(line.color), Offset(left, y(line.value)), Offset(right, y(line.value)), line.width.toFloat().coerceIn(1f, 8f).dp.toPx())
+            }
+        }
     }
+}
+
+private fun pineColor(value: UInt): Color {
+    val rgba = value.toInt()
+    return Color(
+        red = ((rgba ushr 24) and 0xff) / 255f,
+        green = ((rgba ushr 16) and 0xff) / 255f,
+        blue = ((rgba ushr 8) and 0xff) / 255f,
+        alpha = (rgba and 0xff) / 255f,
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
     plot: PinePlot,
+    firstBarIndex: Long,
     start: Int,
     end: Int,
     rightIndex: Double,
@@ -102,17 +124,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
     y: (Double) -> Float,
     left: Float = 0f,
 ) {
-    val rgba = plot.color.toInt()
-    val color = Color(
-        red = ((rgba ushr 24) and 0xff) / 255f,
-        green = ((rgba ushr 16) and 0xff) / 255f,
-        blue = ((rgba ushr 8) and 0xff) / 255f,
-        alpha = (rgba and 0xff) / 255f,
-    )
-    val stroke = (plot.lineWidth.toFloat().coerceAtLeast(1f)).dp.toPx()
+    val color = pineColor(plot.color)
+    val stroke = plot.lineWidth.toFloat().coerceIn(1f, 8f).dp.toPx()
     var previous: Offset? = null
     for (candleIndex in start until end) {
-        val plotIndexLong = candleIndex.toLong() - plot.offset
+        val plotIndexLong = candleIndex.toLong() - firstBarIndex - plot.offset
         if (plotIndexLong < 0 || plotIndexLong >= plot.values.size) {
             previous = null
             continue
@@ -129,19 +145,31 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
         }
         val chartRight = size.width - 78.dp.toPx()
         val point = Offset(chartRight - (rightIndex - candleIndex + 0.5).toFloat() * slot, y(value))
+        val pointColor = if (plot.colorValid.getOrNull(plotIndex) == true) {
+            pineColor(plot.colors[plotIndex])
+        } else color
         when (plot.style) {
-            "histogram", "columns" -> drawLine(color, Offset(point.x, y(plot.histBase)), point, stroke)
-            "circles" -> drawCircle(color, radius = stroke * 2f, center = point)
+            "histogram" -> drawLine(pointColor, Offset(point.x, y(plot.histBase)), point, stroke)
+            "columns" -> {
+                val baseline = y(plot.histBase)
+                val width = slot * 0.64f
+                drawRect(
+                    color = pointColor,
+                    topLeft = Offset(point.x - width / 2f, minOf(point.y, baseline)),
+                    size = Size(width, maxOf(stroke, kotlin.math.abs(baseline - point.y))),
+                )
+            }
+            "circles" -> drawCircle(pointColor, radius = stroke * 2f, center = point)
             "cross" -> {
-                drawLine(color, Offset(point.x - stroke * 2f, point.y), Offset(point.x + stroke * 2f, point.y), stroke)
-                drawLine(color, Offset(point.x, point.y - stroke * 2f), Offset(point.x, point.y + stroke * 2f), stroke)
+                drawLine(pointColor, Offset(point.x - stroke * 2f, point.y), Offset(point.x + stroke * 2f, point.y), stroke)
+                drawLine(pointColor, Offset(point.x, point.y - stroke * 2f), Offset(point.x, point.y + stroke * 2f), stroke)
             }
             else -> previous?.let { prior ->
                 if (plot.style.startsWith("stepline")) {
-                    drawLine(color, prior, Offset(point.x, prior.y), stroke)
-                    drawLine(color, Offset(point.x, prior.y), point, stroke)
+                    drawLine(pointColor, prior, Offset(point.x, prior.y), stroke)
+                    drawLine(pointColor, Offset(point.x, prior.y), point, stroke)
                     if (plot.style == "stepline_diamond") {
-                        drawCircle(color, radius = stroke * 1.7f, center = point)
+                        drawCircle(pointColor, radius = stroke * 1.7f, center = point)
                     }
                 } else {
                     if (plot.style == "area") {
@@ -152,9 +180,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
                             lineTo(point.x, y(plot.histBase))
                             close()
                         }
-                        drawPath(area, color.copy(alpha = 0.18f))
+                        drawPath(area, pointColor.copy(alpha = 0.18f))
                     }
-                    drawLine(color, prior, point, stroke)
+                    drawLine(pointColor, prior, point, stroke)
                 }
             }
         }

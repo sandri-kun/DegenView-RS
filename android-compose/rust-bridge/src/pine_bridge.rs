@@ -9,6 +9,7 @@ use crate::pine::{
     compiler::{self, NoLibraries, program::InputValue},
     outputs::PlotStyle,
     runtime::execution::ExecutionController,
+    runtime::support::{SecurityDataProvider, SecurityKey, SeriesDepth},
     syntax::token::{Limits, ValueType},
 };
 
@@ -28,6 +29,8 @@ pub struct PinePlot {
     pub title: String,
     pub style: String,
     pub color: u32,
+    pub colors: Vec<u32>,
+    pub color_valid: Vec<bool>,
     pub line_width: u32,
     pub hist_base: f64,
     pub offset: i64,
@@ -39,10 +42,23 @@ pub struct PinePlot {
 
 #[data]
 #[derive(Clone)]
+pub struct PineHLine {
+    pub value: f64,
+    pub color: u32,
+    pub title: String,
+    pub style: String,
+    pub width: u32,
+    pub display: u32,
+}
+
+#[data]
+#[derive(Clone)]
 pub struct PineIndicatorOutput {
     pub overlay: bool,
     pub bar_count: u32,
+    pub first_bar_index: u32,
     pub plots: Vec<PinePlot>,
+    pub hlines: Vec<PineHLine>,
 }
 
 #[export]
@@ -61,7 +77,11 @@ pub fn pine_indicator_inputs(source: &str) -> Result<Vec<PineInput>, String> {
         .map(|input| PineInput {
             id: input.id.clone(),
             title: input.label().to_owned(),
-            kind: input.kind.name().to_owned(),
+            kind: if matches!(&input.default_value, InputValue::Source(_)) {
+                "source".to_owned()
+            } else {
+                input.kind.name().to_owned()
+            },
             default_value: input_value_text(&input.default_value),
         })
         .collect())
@@ -78,9 +98,14 @@ pub fn run_pine_indicator(
     input_json: &str,
     now_ms: i64,
 ) -> Result<PineIndicatorOutput, String> {
-    if candles.is_empty() || candles.len() > 10_000 {
-        return Err("Pine requires between 1 and 10000 candles".to_owned());
+    if candles.is_empty() {
+        return Err("Pine requires at least one candle".to_owned());
     }
+    let first_bar_index = candles.len().saturating_sub(10_000);
+    let candles = candles
+        .into_iter()
+        .skip(first_bar_index)
+        .collect::<Vec<_>>();
     let timeframe = Timeframe::parse(timeframe).map_err(|error| error.to_string())?;
     let program = compiler::compile(source, Limits::default(), &NoLibraries);
     if !program.is_valid() {
@@ -98,7 +123,7 @@ pub fn run_pine_indicator(
     for definition in &program.input_schema.inputs {
         let value = supplied
             .get(&definition.id)
-            .map(|value| parse_input(value, definition.kind))
+            .map(|value| parse_input(value, definition))
             .transpose()?
             .unwrap_or_else(|| definition.default_value.clone());
         inputs.insert(definition.id.clone(), value);
@@ -133,7 +158,11 @@ pub fn run_pine_indicator(
         None,
         Limits::default(),
         &NoLibraries,
-        None,
+        Some(Box::new(ChartSecurityProvider {
+            symbol: symbol.to_owned(),
+            chart_interval_ms: timeframe.nominal_ms(),
+            bars: bars.clone(),
+        })),
         None,
     )
     .map_err(|diagnostic| format!("{}: {}", diagnostic.code, diagnostic.message))?
@@ -143,6 +172,7 @@ pub fn run_pine_indicator(
     Ok(PineIndicatorOutput {
         overlay: output.overlay,
         bar_count: output.bar_count.min(u32::MAX as usize) as u32,
+        first_bar_index: first_bar_index.min(u32::MAX as usize) as u32,
         plots: output
             .plots
             .into_iter()
@@ -153,11 +183,19 @@ pub fn run_pine_indicator(
                     .into_iter()
                     .map(Option::unwrap_or_default)
                     .collect();
+                let color_valid: Vec<bool> = plot.colors.iter().map(Option::is_some).collect();
+                let colors = plot
+                    .colors
+                    .iter()
+                    .map(|color| color.unwrap_or_default())
+                    .collect();
                 PinePlot {
                     id: plot.id.min(u32::MAX as usize) as u32,
                     title: plot.title.unwrap_or_default(),
                     style: plot_style_name(plot.style).to_owned(),
                     color: plot.color,
+                    colors,
+                    color_valid,
                     line_width: plot.line_width.min(u32::MAX as usize) as u32,
                     hist_base: plot.hist_base,
                     offset: plot.offset,
@@ -168,10 +206,104 @@ pub fn run_pine_indicator(
                 }
             })
             .collect(),
+        hlines: output
+            .hlines
+            .into_iter()
+            .filter(|line| line.value.is_finite())
+            .map(|line| PineHLine {
+                value: line.value,
+                color: line.color,
+                title: line.title.unwrap_or_default(),
+                style: match line.style {
+                    crate::pine::outputs::LineStyle::Solid => "solid",
+                    crate::pine::outputs::LineStyle::Dotted => "dotted",
+                    crate::pine::outputs::LineStyle::Dashed => "dashed",
+                    _ => "solid",
+                }
+                .to_owned(),
+                width: line.width.min(u32::MAX as usize) as u32,
+                display: line.display,
+            })
+            .collect(),
     })
 }
 
-fn parse_input(value: &serde_json::Value, kind: ValueType) -> Result<InputValue, String> {
+struct ChartSecurityProvider {
+    symbol: String,
+    chart_interval_ms: i64,
+    bars: Vec<Kline>,
+}
+
+impl SecurityDataProvider for ChartSecurityProvider {
+    fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
+        let requested_symbol = key
+            .symbol
+            .rsplit_once(':')
+            .map_or(key.symbol.as_str(), |(_, ticker)| ticker)
+            .split('@')
+            .next()?;
+        if !requested_symbol.eq_ignore_ascii_case(&self.symbol)
+            || !key.interval.is_finite()
+            || key.interval <= 0.0
+        {
+            return None;
+        }
+        let requested_ms = (key.interval * 1_000.0).round() as i64;
+        if requested_ms <= 0
+            || requested_ms < self.chart_interval_ms
+            || requested_ms > 7 * 24 * 60 * 60 * 1_000
+            || requested_ms % self.chart_interval_ms != 0
+        {
+            return None;
+        }
+        let mut result = if requested_ms == self.chart_interval_ms {
+            self.bars.clone()
+        } else {
+            let mut buckets: Vec<Kline> = Vec::new();
+            for bar in &self.bars {
+                let open_time = bar.open_time.div_euclid(requested_ms) * requested_ms;
+                if let Some(bucket) = buckets
+                    .last_mut()
+                    .filter(|bucket| bucket.open_time == open_time)
+                {
+                    bucket.high = bucket.high.max(bar.high);
+                    bucket.low = bucket.low.min(bar.low);
+                    bucket.close = bar.close;
+                    bucket.close_time = open_time.saturating_add(requested_ms);
+                    bucket.volume += bar.volume;
+                } else {
+                    buckets.push(Kline {
+                        open_time,
+                        close_time: open_time.saturating_add(requested_ms),
+                        open: bar.open,
+                        high: bar.high,
+                        low: bar.low,
+                        close: bar.close,
+                        volume: bar.volume,
+                    });
+                }
+            }
+            buckets
+        };
+        if let SeriesDepth::Newest(count) = key.depth {
+            let discard = result.len().saturating_sub(count);
+            result.drain(..discard);
+        }
+        Some(result)
+    }
+}
+
+fn parse_input(
+    value: &serde_json::Value,
+    definition: &crate::pine::compiler::program::InputDefinition,
+) -> Result<InputValue, String> {
+    if matches!(&definition.default_value, InputValue::Source(_)) {
+        return value
+            .as_str()
+            .map(|value| InputValue::Source(value.to_owned()))
+            .ok_or_else(|| format!("Input {} must be a source name", definition.id));
+    }
+    let kind = definition.kind;
     let invalid = || format!("Input value does not match Pine type {}", kind.name());
     match kind {
         ValueType::Int | ValueType::Time => value.as_i64().map(InputValue::Int).ok_or_else(invalid),

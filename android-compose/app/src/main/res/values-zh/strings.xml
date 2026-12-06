@@ -24,4 +24,7 @@
     <string name="android_pine_close">关闭</string>
     <string name="android_pine_active">Pine 指标已启用</string>
     <string name="android_pine_remove">移除</string>
+    <string name="android_pine_error">无法运行 Pine 指标。</string>
+    <string name="android_pine_inputs_error">无法读取 Pine 参数。</string>
+    <string name="android_pine_input_invalid">%1$s 的值无效。</string>
 </resources>

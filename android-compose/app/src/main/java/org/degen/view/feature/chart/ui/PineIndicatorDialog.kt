@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -31,7 +32,6 @@ import kotlinx.coroutines.launch
 import org.degen.view.R
 import org.degen.view.data.pine.PineChartRepository
 import org.degen.view.ffi.AndroidCandle
-import org.degen.view.ffi.PineIndicatorOutput
 import org.degen.view.ffi.PineInput
 import org.json.JSONObject
 
@@ -53,6 +53,9 @@ internal fun PineIndicatorDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val runError = stringResource(R.string.android_pine_error)
+    val inputsError = stringResource(R.string.android_pine_inputs_error)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -102,13 +105,13 @@ internal fun PineIndicatorDialog(
                     error = null
                     scope.launch {
                         try {
-                            val json = inputsJson(inputs.orEmpty(), values)
+                            val json = inputsJson(inputs.orEmpty(), values, context)
                             PineChartRepository.run(source, candles, "BTCUSDT", timeframe, json)
                             onApplied(source, json)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            error = failure.message ?: "Pine indicator failed"
+                            error = failure.message ?: runError
                         } finally {
                             loading = false
                         }
@@ -135,7 +138,7 @@ internal fun PineIndicatorDialog(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = failure.message ?: "Unable to read Pine inputs"
+                                error = failure.message ?: inputsError
                             } finally {
                                 loading = false
                             }
@@ -148,19 +151,30 @@ internal fun PineIndicatorDialog(
     )
 }
 
-private fun inputsJson(inputs: List<PineInput>, values: Map<String, String>): String {
+private fun inputsJson(
+    inputs: List<PineInput>,
+    values: Map<String, String>,
+    context: android.content.Context,
+): String {
     val json = JSONObject()
+    fun invalidValue(title: String): Nothing = throw IllegalArgumentException(
+        context.getString(R.string.android_pine_input_invalid, title)
+    )
     inputs.forEach { input ->
         val text = values[input.id] ?: input.defaultValue
         val value: Any = when (input.kind) {
-            "int", "time" -> text.toLongOrNull() ?: throw IllegalArgumentException("${input.title}: expected an integer")
-            "float" -> text.toDoubleOrNull()?.takeIf(Double::isFinite)
-                ?: throw IllegalArgumentException("${input.title}: expected a finite number")
-            "bool" -> text.toBooleanStrictOrNull()
-                ?: throw IllegalArgumentException("${input.title}: expected true or false")
-            "color" -> if (text.startsWith("#")) text.removePrefix("#").toLongOrNull(16)
-                else text.toLongOrNull()
-                ?: throw IllegalArgumentException("${input.title}: expected a color value")
+            "int", "time" -> text.toLongOrNull() ?: invalidValue(input.title)
+            "float" -> text.toDoubleOrNull()?.takeIf(Double::isFinite) ?: invalidValue(input.title)
+            "bool" -> text.toBooleanStrictOrNull() ?: invalidValue(input.title)
+            "source" -> text
+            "color" -> {
+                val color = if (text.startsWith("#")) {
+                    text.removePrefix("#").toLongOrNull(16)
+                } else {
+                    text.toLongOrNull()
+                }
+                color ?: invalidValue(input.title)
+            }
             else -> text
         }
         json.put(input.id, value)

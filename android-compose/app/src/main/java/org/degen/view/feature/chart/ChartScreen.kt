@@ -81,6 +81,7 @@ fun ChartScreen() {
     var pineInputsJson by remember { mutableStateOf("{}") }
     var pineOutput by remember { mutableStateOf<PineIndicatorOutput?>(null) }
     var pineError by remember { mutableStateOf<String?>(null) }
+    val pineErrorFallback = stringResource(R.string.android_pine_error)
     val timeframe = chartTimeframes[timeframeIndex]
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -206,7 +207,8 @@ fun ChartScreen() {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            pineError = failure.message ?: "Pine indicator failed"
+            pineOutput = null
+            pineError = failure.message ?: pineErrorFallback
         }
     }
 

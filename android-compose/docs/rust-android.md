@@ -65,9 +65,11 @@ Pine indicators run in the vendored upstream Pine compiler/runtime through
 input defaults, allows those values to be edited, and runs the indicator over the current candle
 history. Plot and overlay outputs are drawn in Compose. The Android Pine source snapshot and its
 refresh procedure are documented in [Pine upstream](pine-upstream.md). Android currently supplies
-no imported Pine libraries or `request.security()` data provider, and only scalar inputs can be
-edited in its script dialog; the source is still compiled and evaluated by the shared upstream
-engine rather than a second Pine implementation.
+no imported Pine libraries; its local `request.security()` provider serves the chart symbol at the
+active timeframe and aggregates higher integer-multiple timeframes through one week from chart
+candles. Lower-timeframe, longer/calendar timeframe and other-symbol requests remain unavailable.
+Script runs use the newest 10,000 candles. Only scalar inputs can be edited in the dialog; source is
+compiled and evaluated by the upstream engine.
 
 Persistence, watchlists, the full desktop chart toolset, and the rest of the desktop workflows still
 need Android-facing services and Compose screens before they are available on Android. Add each

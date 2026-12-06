@@ -24,4 +24,7 @@
     <string name="android_pine_close">Закрыть</string>
     <string name="android_pine_active">Индикатор Pine включён</string>
     <string name="android_pine_remove">Удалить</string>
+    <string name="android_pine_error">Не удалось запустить индикатор Pine.</string>
+    <string name="android_pine_inputs_error">Не удалось прочитать параметры Pine.</string>
+    <string name="android_pine_input_invalid">Недопустимое значение для %1$s.</string>
 </resources>

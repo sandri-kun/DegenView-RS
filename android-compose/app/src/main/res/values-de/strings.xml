@@ -24,4 +24,7 @@
     <string name="android_pine_close">Schließen</string>
     <string name="android_pine_active">Pine-Indikator aktiv</string>
     <string name="android_pine_remove">Entfernen</string>
+    <string name="android_pine_error">Der Pine-Indikator konnte nicht ausgeführt werden.</string>
+    <string name="android_pine_inputs_error">Pine-Eingaben konnten nicht gelesen werden.</string>
+    <string name="android_pine_input_invalid">Ungültiger Wert für %1$s.</string>
 </resources>
