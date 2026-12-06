@@ -1,0 +1,153 @@
+package org.degen.view.feature.chart.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import org.degen.view.feature.chart.model.ChartViewport
+import org.degen.view.ffi.AndroidCandle
+import org.degen.view.ffi.PineIndicatorOutput
+import org.degen.view.ffi.PinePlot
+import kotlin.math.max
+import kotlin.math.min
+
+@Composable
+internal fun PineIndicatorOverlay(
+    candles: List<AndroidCandle>,
+    viewport: ChartViewport,
+    output: PineIndicatorOutput,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        if (candles.isEmpty()) return@Canvas
+        val axisWidth = 78.dp.toPx()
+        val top = 12.dp.toPx()
+        val bottom = 32.dp.toPx()
+        val chartRight = size.width - axisWidth
+        val chartBottom = size.height - bottom
+        val chartHeight = chartBottom - top
+        if (chartRight <= 0f || chartHeight <= 0f) return@Canvas
+
+        val rightIndex = candles.lastIndex.toDouble() - viewport.panBars
+        val leftIndex = (rightIndex - viewport.visibleCount).coerceAtLeast(0.0)
+        val start = leftIndex.toInt().coerceIn(0, candles.lastIndex)
+        val end = (rightIndex.toInt() + 1).coerceIn(start + 1, candles.size)
+        val visible = candles.subList(start, end)
+        val low = visible.minOf { it.low }
+        val high = visible.maxOf { it.high }
+        val range = (high - low).takeIf { it > 0.0 } ?: max(1.0, high * 0.001)
+        val center = (high + low) / 2.0 + viewport.priceOffset
+        val shownRange = range / viewport.priceZoom.coerceIn(0.05, 20.0)
+        val paddedLow = center - shownRange * 0.56
+        val paddedRange = shownRange * 1.12
+        fun y(price: Double) = chartBottom - ((price - paddedLow) / paddedRange).toFloat() * chartHeight
+        val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
+
+        output.plots.filter { output.overlay || it.forceOverlay }.forEach { plot ->
+            drawPlot(plot, start, end, rightIndex, slot, ::y)
+        }
+    }
+}
+
+@Composable
+internal fun PineIndicatorPane(
+    candles: List<AndroidCandle>,
+    viewport: ChartViewport,
+    output: PineIndicatorOutput,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        if (candles.isEmpty()) return@Canvas
+        val plots = output.plots.filterNot { output.overlay || it.forceOverlay }
+        val axisWidth = 78.dp.toPx()
+        val left = 4.dp.toPx()
+        val right = size.width - axisWidth
+        val top = 10.dp.toPx()
+        val bottom = size.height - 8.dp.toPx()
+        if (right <= left || bottom <= top) return@Canvas
+        val rightIndex = candles.lastIndex.toDouble() - viewport.panBars
+        val start = (rightIndex - viewport.visibleCount).coerceAtLeast(0.0).toInt().coerceIn(0, candles.lastIndex)
+        val end = (rightIndex.toInt() + 1).coerceIn(start + 1, candles.size)
+        val visibleValues = plots.flatMap { plot ->
+            (start until end).mapNotNull { index ->
+                val plotIndex = index.toLong() - plot.offset
+                plot.values.getOrNull(plotIndex.toInt())?.takeIf { plot.valid.getOrNull(plotIndex.toInt()) == true && it.isFinite() }
+            }
+        }
+        if (visibleValues.isEmpty()) return@Canvas
+        val low = visibleValues.minOrNull() ?: return@Canvas
+        val high = visibleValues.maxOrNull() ?: return@Canvas
+        val span = (high - low).takeIf { it > 0.0 } ?: max(1.0, kotlin.math.abs(high) * 0.01)
+        val paddedLow = low - span * 0.08
+        val paddedSpan = span * 1.16
+        fun y(value: Double) = bottom - ((value - paddedLow) / paddedSpan).toFloat() * (bottom - top)
+        val slot = (right - left) / viewport.visibleCount.toFloat().coerceAtLeast(1f)
+        plots.forEach { plot -> drawPlot(plot, start, end, rightIndex, slot, ::y, left) }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
+    plot: PinePlot,
+    start: Int,
+    end: Int,
+    rightIndex: Double,
+    slot: Float,
+    y: (Double) -> Float,
+    left: Float = 0f,
+) {
+    val rgba = plot.color.toInt()
+    val color = Color(
+        red = ((rgba ushr 24) and 0xff) / 255f,
+        green = ((rgba ushr 16) and 0xff) / 255f,
+        blue = ((rgba ushr 8) and 0xff) / 255f,
+        alpha = (rgba and 0xff) / 255f,
+    )
+    val stroke = (plot.lineWidth.toFloat().coerceAtLeast(1f)).dp.toPx()
+    var previous: Offset? = null
+    var previousIndex = -1
+    for (candleIndex in start until end) {
+        val plotIndexLong = candleIndex.toLong() - plot.offset
+        if (plotIndexLong < 0 || plotIndexLong >= plot.values.size) {
+            previous = null
+            continue
+        }
+        val plotIndex = plotIndexLong.toInt()
+        if (plotIndex >= plot.valid.size || !plot.valid[plotIndex]) {
+            previous = null
+            continue
+        }
+        val value = plot.values[plotIndex]
+        if (!value.isFinite()) {
+            previous = null
+            continue
+        }
+        val chartRight = size.width - 78.dp.toPx()
+        val point = Offset(chartRight - (rightIndex - candleIndex + 0.5).toFloat() * slot, y(value))
+        when (plot.style) {
+            "histogram", "columns" -> drawLine(color, Offset(point.x, y(plot.histBase)), point, stroke)
+            "circles" -> drawCircle(color, radius = stroke * 2f, center = point)
+            "cross" -> {
+                drawLine(color, Offset(point.x - stroke * 2f, point.y), Offset(point.x + stroke * 2f, point.y), stroke)
+                drawLine(color, Offset(point.x, point.y - stroke * 2f), Offset(point.x, point.y + stroke * 2f), stroke)
+            }
+            else -> previous?.let { prior ->
+                if (plot.style.startsWith("stepline")) {
+                    val priorX = chartRight - (rightIndex - previousIndex + 0.5).toFloat() * slot
+                    drawLine(color, prior, Offset(point.x, prior.y), stroke)
+                    drawLine(color, Offset(point.x, prior.y), point, stroke)
+                } else {
+                    drawLine(color, prior, point, stroke)
+                }
+            }
+        }
+        if (plot.style == "area" && previous == null) {
+            drawLine(color.copy(alpha = 0.25f), Offset(point.x, y(plot.histBase)), point, stroke * 4f)
+        }
+        previous = point
+        previousIndex = candleIndex
+    }
+}

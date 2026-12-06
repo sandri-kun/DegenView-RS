@@ -15,4 +15,12 @@
     <string name="android_live_connected">实时</string>
     <string name="android_live_connecting">连接中</string>
     <string name="android_section_description">此 Android 页面正在准备中。</string>
+    <string name="android_pine_indicators">指标</string>
+    <string name="android_pine_title">添加 Pine 指标</string>
+    <string name="android_pine_source_label">Pine Script v6 源码</string>
+    <string name="android_pine_source_hint">粘贴指标脚本</string>
+    <string name="android_pine_load_inputs">读取参数</string>
+    <string name="android_pine_run">运行指标</string>
+    <string name="android_pine_close">关闭</string>
+    <string name="android_pine_active">Pine 指标已启用</string>
 </resources>

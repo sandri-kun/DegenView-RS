@@ -15,4 +15,12 @@
     <string name="android_live_connected">ОНЛАЙН</string>
     <string name="android_live_connecting">ПОДКЛЮЧЕНИЕ</string>
     <string name="android_section_description">Этот раздел готовится для Android.</string>
+    <string name="android_pine_indicators">Индикаторы</string>
+    <string name="android_pine_title">Добавить индикатор Pine</string>
+    <string name="android_pine_source_label">Исходный код Pine Script v6</string>
+    <string name="android_pine_source_hint">Вставьте скрипт индикатора</string>
+    <string name="android_pine_load_inputs">Загрузить параметры</string>
+    <string name="android_pine_run">Запустить индикатор</string>
+    <string name="android_pine_close">Закрыть</string>
+    <string name="android_pine_active">Индикатор Pine включён</string>
 </resources>

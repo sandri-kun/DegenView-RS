@@ -15,4 +15,12 @@
     <string name="android_live_connected">EN VIVO</string>
     <string name="android_live_connecting">CONECTANDO</string>
     <string name="android_section_description">Esta sección se está preparando para Android.</string>
+    <string name="android_pine_indicators">Indicadores</string>
+    <string name="android_pine_title">Añadir indicador Pine</string>
+    <string name="android_pine_source_label">Código fuente de Pine Script v6</string>
+    <string name="android_pine_source_hint">Pega un script de indicador</string>
+    <string name="android_pine_load_inputs">Leer parámetros</string>
+    <string name="android_pine_run">Ejecutar indicador</string>
+    <string name="android_pine_close">Cerrar</string>
+    <string name="android_pine_active">Indicador Pine activo</string>
 </resources>

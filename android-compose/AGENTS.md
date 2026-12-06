@@ -14,6 +14,13 @@ read [the Android agent skill](docs/agent-skill.md) and [Rust/Android integratio
   Kotlin/Compose. Make the FFI surface small, typed, and safe for invalid input.
 - Generated Kotlin and native libraries live under `build/boltffi/`. Do not hand edit or commit
   generated output.
+- The Pine runtime snapshot lives in `rust-bridge/upstream/`. Its source of truth is the sibling
+  desktop repository's `src/pine/` plus the model files listed in
+  `docs/pine-upstream.md`. When updating Pine behavior, first update the desktop upstream, then run
+  `pwsh tools/update-pine-upstream.ps1` from this directory. Review the vendor diff and
+  `UPSTREAM_REVISION`, then adapt only `rust-bridge/src/pine_model.rs` and
+  `rust-bridge/src/pine_bridge.rs` for Android. Never edit vendored files by hand; changes there
+  will be overwritten on the next sync.
 - New Android UI text belongs in `app/src/main/res/values/strings.xml` and translated resource
   directories. Keep all Android translations beside these resources so this subproject can be
   maintained independently.
