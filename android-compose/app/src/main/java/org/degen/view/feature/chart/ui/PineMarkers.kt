@@ -56,7 +56,28 @@ internal fun PineIndicatorMarkers(
                         else plot.values[index.toInt()].takeIf { plot.valid.getOrNull(index.toInt()) == true && it.isFinite() }
                     }
                 }
-                .toList() + output.hlines.filter { (it.display and 1u) != 0u }.map { it.value }
+                .toList() + output.hlines.filter { (it.display and 1u) != 0u }.map { it.value } +
+                output.fills.flatMap { fill ->
+                    if (fill.anchorKind == "plots") {
+                        listOfNotNull(
+                            output.plots.firstOrNull { it.id == fill.firstAnchorId },
+                            output.plots.firstOrNull { it.id == fill.secondAnchorId },
+                        ).flatMap { plot ->
+                            (start until end).mapNotNull { candleIndex ->
+                                val index = candleIndex.toLong() - output.firstBarIndex.toLong() - plot.offset
+                                if (index < 0 || index >= plot.values.size) null
+                                else plot.values[index.toInt()].takeIf {
+                                    plot.valid.getOrNull(index.toInt()) == true && it.isFinite()
+                                }
+                            }
+                        }
+                    } else {
+                        listOfNotNull(
+                            output.hlines.firstOrNull { it.id == fill.firstAnchorId }?.value,
+                            output.hlines.firstOrNull { it.id == fill.secondAnchorId }?.value,
+                        )
+                    }
+                }
         } else {
             visible.flatMap { listOf(it.low, it.high) }
         }
@@ -99,11 +120,20 @@ internal fun PineIndicatorMarkers(
                 val candle = candles[candleIndex]
                 val x = right - (rightIndex - candleIndex + 0.5).toFloat() * slot
                 val markerSize = marker.size.toFloat().coerceIn(4f, 48f).dp.toPx()
-                val markerY = markerY(marker, index, candle, pane, top, bottom, markerSize, y) ?: continue
+                val markerYValue = markerY(
+                    marker = marker,
+                    index = index,
+                    candle = candle,
+                    pane = pane,
+                    top = top,
+                    bottom = bottom,
+                    size = markerSize,
+                    y = { price: Double -> y(price) },
+                ) ?: continue
                 val color = marker.colors.getOrNull(index)
                     ?.takeIf { marker.colorValid.getOrNull(index) == true }
                     ?.let(::pineColor) ?: pineColor(marker.color)
-                drawMarker(native, marker, index, x, markerY, markerSize, color.toArgb())
+                drawMarker(native, marker, index, x, markerYValue, markerSize, color.toArgb())
             }
         }
 

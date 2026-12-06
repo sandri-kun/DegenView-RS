@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,9 @@ internal fun PineIndicatorOverlay(
         fun y(price: Double) = chartBottom - ((price - paddedLow) / paddedRange).toFloat() * chartHeight
         val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
 
+        if (output.overlay) {
+            drawFills(output, start, end, output.firstBarIndex.toLong(), rightIndex, slot, 0f, chartRight, ::y)
+        }
         output.plots.filter { (it.display and 1u) != 0u && (output.overlay || it.forceOverlay) }.forEach { plot ->
             drawPlot(plot, output.firstBarIndex.toLong(), start, end, rightIndex, slot, ::y)
         }
@@ -86,9 +90,29 @@ internal fun PineIndicatorPane(
                 }
             }
         } + output.hlines.filter { (it.display and 1u) != 0u }.map { it.value }.filter { it.isFinite() }
-        if (visibleValues.isEmpty() && output.backgrounds.isEmpty()) return@Canvas
-        val low = visibleValues.minOrNull() ?: 0.0
-        val high = visibleValues.maxOrNull() ?: 1.0
+        val fillValues = output.fills.flatMap { fill ->
+            if (fill.anchorKind == "plots") {
+                listOfNotNull(
+                    output.plots.firstOrNull { it.id == fill.firstAnchorId },
+                    output.plots.firstOrNull { it.id == fill.secondAnchorId },
+                ).flatMap { plot ->
+                    (start until end).mapNotNull { candleIndex ->
+                        val index = candleIndex.toLong() - output.firstBarIndex.toLong() - plot.offset
+                        if (index < 0 || index >= plot.values.size) null
+                        else plot.values[index.toInt()].takeIf { plot.valid.getOrNull(index.toInt()) == true && it.isFinite() }
+                    }
+                }
+            } else {
+                listOfNotNull(
+                    output.hlines.firstOrNull { it.id == fill.firstAnchorId }?.value,
+                    output.hlines.firstOrNull { it.id == fill.secondAnchorId }?.value,
+                )
+            }
+        }
+        val paneValues = visibleValues + fillValues
+        if (paneValues.isEmpty() && output.backgrounds.isEmpty()) return@Canvas
+        val low = paneValues.minOrNull() ?: 0.0
+        val high = paneValues.maxOrNull() ?: 1.0
         val span = (high - low).takeIf { it > 0.0 } ?: max(1.0, kotlin.math.abs(high) * 0.01)
         val paddedLow = low - span * 0.08
         val paddedSpan = span * 1.16
@@ -106,6 +130,9 @@ internal fun PineIndicatorPane(
                 )
             }
         }
+        if (!output.overlay) {
+            drawFills(output, start, end, output.firstBarIndex.toLong(), rightIndex, slot, left, right, ::y)
+        }
         plots.forEach { plot ->
             drawPlot(plot, output.firstBarIndex.toLong(), start, end, rightIndex, slot, ::y, left)
         }
@@ -114,6 +141,98 @@ internal fun PineIndicatorPane(
                 drawLine(pineColor(line.color), Offset(left, y(line.value)), Offset(right, y(line.value)), line.width.toFloat().coerceIn(1f, 8f).dp.toPx())
             }
         }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFills(
+    output: PineIndicatorOutput,
+    start: Int,
+    end: Int,
+    firstBarIndex: Long,
+    rightIndex: Double,
+    slot: Float,
+    left: Float,
+    right: Float,
+    y: (Double) -> Float,
+) {
+    val plots = output.plots.associateBy { it.id }
+    val hlines = output.hlines.associateBy { it.id }
+    for (fill in output.fills) {
+        val firstPlot = if (fill.anchorKind == "plots") plots[fill.firstAnchorId] else null
+        val secondPlot = if (fill.anchorKind == "plots") plots[fill.secondAnchorId] else null
+        val firstHline = if (fill.anchorKind == "hlines") hlines[fill.firstAnchorId] else null
+        val secondHline = if (fill.anchorKind == "hlines") hlines[fill.secondAnchorId] else null
+        val constantBounds = if (fill.constant && firstHline != null && secondHline != null) {
+            minOf(firstHline.value, secondHline.value) to maxOf(firstHline.value, secondHline.value)
+        } else null
+        val firstIndex = (start until end).firstOrNull() ?: continue
+        val lastIndex = if (firstPlot != null && secondPlot != null) end - 1 else end
+        for (candleIndex in firstIndex until lastIndex) {
+            val outputIndex = (candleIndex.toLong() - firstBarIndex).toInt()
+            val color = fill.colors.getOrNull(outputIndex)
+                ?.takeIf { fill.colorValid.getOrNull(outputIndex) == true }
+                ?.let(::pineColor)
+            val gradient = fill.gradients.getOrNull(outputIndex)
+                ?.takeIf { fill.gradientValid.getOrNull(outputIndex) == true }
+            if (color == null && gradient == null) continue
+            val brush = gradient?.let { fillGradient(it.top, it.bottom, it.topColor, it.bottomColor, y) }
+            if (color == null && brush == null) continue
+            val paintColor = color ?: Color.Transparent
+            val x1 = right - (rightIndex - candleIndex + 0.5).toFloat() * slot
+            if (constantBounds != null) {
+                val rect = androidx.compose.ui.geometry.Rect(
+                    left = left,
+                    top = y(constantBounds.second),
+                    right = right,
+                    bottom = y(constantBounds.first),
+                )
+                if (brush != null) drawRect(brush, rect.topLeft, rect.size) else drawRect(paintColor, rect.topLeft, rect.size)
+                if (fill.constant) break
+                continue
+            }
+            val firstValue = firstPlot?.let { plot ->
+                val index = candleIndex.toLong() - firstBarIndex - plot.offset
+                if (index >= 0 && index < plot.values.size && plot.valid.getOrNull(index.toInt()) == true) plot.values[index.toInt()] else null
+            } ?: firstHline?.value
+            val secondValue = secondPlot?.let { plot ->
+                val index = candleIndex.toLong() - firstBarIndex - plot.offset
+                if (index >= 0 && index < plot.values.size && plot.valid.getOrNull(index.toInt()) == true) plot.values[index.toInt()] else null
+            } ?: secondHline?.value
+            val nextFirst = firstPlot?.let { plot ->
+                val index = candleIndex + 1L - firstBarIndex - plot.offset
+                if (index >= 0 && index < plot.values.size && plot.valid.getOrNull(index.toInt()) == true) plot.values[index.toInt()] else null
+            } ?: firstHline?.value
+            val nextSecond = secondPlot?.let { plot ->
+                val index = candleIndex + 1L - firstBarIndex - plot.offset
+                if (index >= 0 && index < plot.values.size && plot.valid.getOrNull(index.toInt()) == true) plot.values[index.toInt()] else null
+            } ?: secondHline?.value
+            if (firstValue == null || secondValue == null || nextFirst == null || nextSecond == null) continue
+            val x2 = right - (rightIndex - (candleIndex + 1) + 0.5).toFloat() * slot
+            val path = Path().apply {
+                moveTo(x1, y(firstValue))
+                lineTo(x2, y(nextFirst))
+                lineTo(x2, y(nextSecond))
+                lineTo(x1, y(secondValue))
+                close()
+            }
+            if (brush != null) drawPath(path, brush) else drawPath(path, paintColor)
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.fillGradient(
+    top: Double,
+    bottom: Double,
+    topColor: UInt,
+    bottomColor: UInt,
+    y: (Double) -> Float,
+): Brush {
+    val topY = y(top)
+    val bottomY = y(bottom)
+    return if (topY <= bottomY) {
+        Brush.verticalGradient(listOf(pineColor(topColor), pineColor(bottomColor)), topY, bottomY)
+    } else {
+        Brush.verticalGradient(listOf(pineColor(bottomColor), pineColor(topColor)), bottomY, topY)
     }
 }
 

@@ -79,6 +79,25 @@ internal fun PineIndicatorDrawings(
         val canvas = drawContext.canvas.nativeCanvas
         canvas.save()
         canvas.clipRect(0f, top, chartRight, bottom)
+        if (output.overlay) {
+            val lineById = output.lines.associateBy { it.id }
+            output.linefills.forEach { linefill ->
+                val first = lineById[linefill.line1Id] ?: return@forEach
+                val second = lineById[linefill.line2Id] ?: return@forEach
+                val path = android.graphics.Path().apply {
+                    moveTo(screenX(first.x1, first.timeAnchored), y(first.y1))
+                    lineTo(screenX(first.x2, first.timeAnchored), y(first.y2))
+                    lineTo(screenX(second.x2, second.timeAnchored), y(second.y2))
+                    lineTo(screenX(second.x1, second.timeAnchored), y(second.y1))
+                    close()
+                }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = pineColor(linefill.color).toArgb()
+                    style = Paint.Style.FILL
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
         val boxes = output.boxes.filter { output.overlay || it.forceOverlay }
         boxes.forEach { box ->
             drawBox(box, ::screenX, ::y, chartRight, { style, width -> lineEffect(style, width) }, canvas)

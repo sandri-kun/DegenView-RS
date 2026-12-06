@@ -43,6 +43,7 @@ pub struct PinePlot {
 #[data]
 #[derive(Clone)]
 pub struct PineHLine {
+    pub id: u32,
     pub value: f64,
     pub color: u32,
     pub title: String,
@@ -92,6 +93,38 @@ pub struct PineBox {
     pub extend: String,
     pub time_anchored: bool,
     pub force_overlay: bool,
+}
+
+#[data]
+#[derive(Clone, Copy)]
+pub struct PineFillGradient {
+    pub top: f64,
+    pub bottom: f64,
+    pub top_color: u32,
+    pub bottom_color: u32,
+}
+
+#[data]
+#[derive(Clone)]
+pub struct PineFill {
+    pub id: u32,
+    pub anchor_kind: String,
+    pub first_anchor_id: u32,
+    pub second_anchor_id: u32,
+    pub constant: bool,
+    pub colors: Vec<u32>,
+    pub color_valid: Vec<bool>,
+    pub gradients: Vec<PineFillGradient>,
+    pub gradient_valid: Vec<bool>,
+}
+
+#[data]
+#[derive(Clone, Copy)]
+pub struct PineLinefill {
+    pub id: u32,
+    pub line1_id: u32,
+    pub line2_id: u32,
+    pub color: u32,
 }
 
 #[data]
@@ -145,6 +178,8 @@ pub struct PineIndicatorOutput {
     pub bar_colors: Vec<PineColorSeries>,
     pub lines: Vec<PineLine>,
     pub boxes: Vec<PineBox>,
+    pub fills: Vec<PineFill>,
+    pub linefills: Vec<PineLinefill>,
     pub markers: Vec<PineMarker>,
     pub arrows: Vec<PineArrow>,
 }
@@ -313,6 +348,7 @@ pub fn run_pine_indicator(
             .into_iter()
             .filter(|line| line.value.is_finite())
             .map(|line| PineHLine {
+                id: line.id.min(u32::MAX as usize) as u32,
                 value: line.value,
                 color: line.color,
                 title: line.title.unwrap_or_default(),
@@ -368,6 +404,17 @@ pub fn run_pine_indicator(
                 force_overlay: boxed.force_overlay,
             })
             .collect(),
+        fills: output.fills.into_iter().map(fill_output).collect(),
+        linefills: output
+            .linefills
+            .into_iter()
+            .map(|fill| PineLinefill {
+                id: fill.id.min(u32::MAX as usize) as u32,
+                line1_id: fill.line1.min(u32::MAX as usize) as u32,
+                line2_id: fill.line2.min(u32::MAX as usize) as u32,
+                color: fill.color,
+            })
+            .collect(),
         markers: output.markers.into_iter().map(marker_output).collect(),
         arrows: output.arrows.into_iter().map(arrow_output).collect(),
     })
@@ -384,6 +431,59 @@ fn color_series(series: crate::pine::outputs::ColorOutput) -> PineColorSeries {
         id: series.id.min(u32::MAX as usize) as u32,
         colors,
         valid,
+    }
+}
+
+fn fill_output(fill: crate::pine::outputs::FillOutput) -> PineFill {
+    let (anchor_kind, first_anchor_id, second_anchor_id) = match fill.anchors {
+        crate::pine::outputs::FillAnchors::Plots(first, second) => (
+            "plots",
+            first.min(u32::MAX as usize) as u32,
+            second.min(u32::MAX as usize) as u32,
+        ),
+        crate::pine::outputs::FillAnchors::Hlines(first, second) => (
+            "hlines",
+            first.min(u32::MAX as usize) as u32,
+            second.min(u32::MAX as usize) as u32,
+        ),
+    };
+    let color_valid = fill.colors.iter().map(Option::is_some).collect();
+    let colors = fill
+        .colors
+        .iter()
+        .map(|color| color.unwrap_or_default())
+        .collect();
+    let gradient_valid = fill.gradients.iter().map(Option::is_some).collect();
+    let gradients = fill
+        .gradients
+        .iter()
+        .map(|gradient| {
+            gradient.map_or(
+                PineFillGradient {
+                    top: 0.0,
+                    bottom: 0.0,
+                    top_color: 0,
+                    bottom_color: 0,
+                },
+                |gradient| PineFillGradient {
+                    top: gradient.top,
+                    bottom: gradient.bottom,
+                    top_color: gradient.top_color,
+                    bottom_color: gradient.bottom_color,
+                },
+            )
+        })
+        .collect();
+    PineFill {
+        id: fill.id.min(u32::MAX as usize) as u32,
+        anchor_kind: anchor_kind.to_owned(),
+        first_anchor_id,
+        second_anchor_id,
+        constant: fill.constant,
+        colors,
+        color_valid,
+        gradients,
+        gradient_valid,
     }
 }
 
