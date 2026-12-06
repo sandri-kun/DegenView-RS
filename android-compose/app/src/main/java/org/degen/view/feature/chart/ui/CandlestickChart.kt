@@ -57,6 +57,24 @@ internal fun CandlestickChart(
         val paddedHigh = center + shownRange * 0.56
         val paddedRange = paddedHigh - paddedLow
         fun y(price: Double) = chartBottom - ((price - paddedLow) / paddedRange).toFloat() * chartHeight
+        val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
+
+        if (pineOutput?.overlay == true) {
+            pineOutput.backgrounds.forEach { series ->
+                visible.forEachIndexed { index, _ ->
+                    val candleIndex = start + index
+                    val outputIndex = candleIndex - pineOutput.firstBarIndex.toInt()
+                    if (outputIndex in series.colors.indices && series.valid.getOrNull(outputIndex) == true) {
+                        val x = chartRight - (rightIndex - candleIndex + 0.5).toFloat() * slot
+                        drawRect(
+                            pineColor(series.colors[outputIndex]),
+                            topLeft = Offset(x - slot / 2f, top),
+                            size = androidx.compose.ui.geometry.Size(slot, chartHeight),
+                        )
+                    }
+                }
+            }
+        }
 
         val native = drawContext.canvas.nativeCanvas
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -74,24 +92,7 @@ internal fun CandlestickChart(
             native.drawText(label, chartRight + 5.dp.toPx(), py + textPaint.textSize * 0.35f, if (index % 2 == 0) boldPaint else textPaint)
         }
 
-        val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
         val bodyWidth = min(12.dp.toPx(), slot * 0.68f).coerceAtLeast(2.dp.toPx())
-        if (pineOutput?.overlay == true) {
-            pineOutput.backgrounds.forEach { series ->
-                visible.forEachIndexed { index, _ ->
-                    val candleIndex = start + index
-                    val outputIndex = candleIndex - pineOutput.firstBarIndex.toInt()
-                    if (outputIndex in series.colors.indices && series.valid.getOrNull(outputIndex) == true) {
-                        val x = chartRight - (rightIndex - candleIndex + 0.5).toFloat() * slot
-                        drawRect(
-                            pineColor(series.colors[outputIndex]),
-                            topLeft = Offset(x - slot / 2f, top),
-                            size = androidx.compose.ui.geometry.Size(slot, chartHeight),
-                        )
-                    }
-                }
-            }
-        }
         visible.forEachIndexed { index, candle ->
             val absoluteIndex = start + index
             val x = chartRight - (rightIndex - absoluteIndex + 0.5).toFloat() * slot

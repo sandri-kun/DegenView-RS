@@ -86,9 +86,9 @@ internal fun PineIndicatorPane(
                 }
             }
         } + output.hlines.filter { (it.display and 1u) != 0u }.map { it.value }.filter { it.isFinite() }
-        if (visibleValues.isEmpty()) return@Canvas
-        val low = visibleValues.minOrNull() ?: return@Canvas
-        val high = visibleValues.maxOrNull() ?: return@Canvas
+        if (visibleValues.isEmpty() && output.backgrounds.isEmpty()) return@Canvas
+        val low = visibleValues.minOrNull() ?: 0.0
+        val high = visibleValues.maxOrNull() ?: 1.0
         val span = (high - low).takeIf { it > 0.0 } ?: max(1.0, kotlin.math.abs(high) * 0.01)
         val paddedLow = low - span * 0.08
         val paddedSpan = span * 1.16

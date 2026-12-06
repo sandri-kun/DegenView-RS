@@ -42,8 +42,9 @@ of silently dropping the Android patch.
 
 The Android model shim intentionally supplies Android-neutral defaults and a small alert message
 adapter. It does not import desktop UI, storage, networking or application coordination. Keep
-bridge calls off Compose's main thread. The local `request.security()` provider serves the chart's
-symbol at its current timeframe and aggregates integer multiples from chart candles through one
-week. Lower-timeframe, longer/calendar timeframe, other-symbol and imported-library data are not
-available yet. Runs use the most recent 10,000 chart candles. Unsupported feeds retain the engine's
-normal Pine diagnostics/`na` behavior.
+bridge calls off Compose's main thread. The Compose chart draws plot, horizontal-line, `bgcolor()`
+and `barcolor()` outputs. Fills and drawing objects are not connected to the Android chart yet.
+The local `request.security()` provider serves the chart's symbol at its current timeframe and
+aggregates integer multiples from chart candles through one week. Lower-timeframe, longer/calendar
+timeframe, other-symbol and imported-library data are not available yet. Runs use the most recent
+10,000 chart candles. Unsupported feeds retain the engine's normal Pine diagnostics/`na` behavior.
