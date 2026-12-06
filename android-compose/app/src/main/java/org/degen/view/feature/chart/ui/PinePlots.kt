@@ -12,6 +12,7 @@ import org.degen.view.feature.chart.model.ChartViewport
 import org.degen.view.ffi.AndroidCandle
 import org.degen.view.ffi.PineIndicatorOutput
 import org.degen.view.ffi.PinePlot
+import org.degen.view.ffi.PineColorSeries
 import kotlin.math.max
 
 @Composable
@@ -93,6 +94,18 @@ internal fun PineIndicatorPane(
         val paddedSpan = span * 1.16
         fun y(value: Double) = bottom - ((value - paddedLow) / paddedSpan).toFloat() * (bottom - top)
         val slot = (right - left) / viewport.visibleCount.toFloat().coerceAtLeast(1f)
+        output.backgrounds.forEach { series ->
+            for (candleIndex in start until end) {
+                val outputIndex = candleIndex - output.firstBarIndex.toInt()
+                if (outputIndex !in series.colors.indices || series.valid.getOrNull(outputIndex) != true) continue
+                val x = right - (rightIndex - candleIndex + 0.5).toFloat() * slot
+                drawRect(
+                    pineColor(series.colors[outputIndex]),
+                    topLeft = Offset(x - slot / 2f, top),
+                    size = Size(slot, bottom - top),
+                )
+            }
+        }
         plots.forEach { plot ->
             drawPlot(plot, output.firstBarIndex.toLong(), start, end, rightIndex, slot, ::y, left)
         }
@@ -104,7 +117,7 @@ internal fun PineIndicatorPane(
     }
 }
 
-private fun pineColor(value: UInt): Color {
+internal fun pineColor(value: UInt): Color {
     val rgba = value.toInt()
     return Color(
         red = ((rgba ushr 24) and 0xff) / 255f,
@@ -113,6 +126,12 @@ private fun pineColor(value: UInt): Color {
         alpha = (rgba and 0xff) / 255f,
     )
 }
+
+internal fun List<PineColorSeries>.lastNotNullColor(index: Int): Color? =
+    asSequence()
+        .filter { it.valid.getOrNull(index) == true && index in it.colors.indices }
+        .lastOrNull()
+        ?.let { pineColor(it.colors[index]) }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlot(
     plot: PinePlot,

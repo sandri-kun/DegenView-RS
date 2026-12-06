@@ -244,6 +244,7 @@ fun ChartScreen() {
                             candles = candles,
                             viewport = viewport,
                             numberFormat = numberFormat,
+                            pineOutput = pineOutput,
                             modifier = Modifier.fillMaxSize().chartGestures(candles, timeframe, viewport) { viewport = it }
                         )
                         pineOutput?.let { output ->

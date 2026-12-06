@@ -17,6 +17,7 @@ import org.degen.view.feature.chart.ui.ChartPalette.down as DownColor
 import org.degen.view.feature.chart.ui.ChartPalette.grid as GridColor
 import org.degen.view.feature.chart.ui.ChartPalette.up as UpColor
 import org.degen.view.ffi.AndroidCandle
+import org.degen.view.ffi.PineIndicatorOutput
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,6 +30,7 @@ internal fun CandlestickChart(
     candles: List<AndroidCandle>,
     viewport: ChartViewport,
     numberFormat: NumberFormat,
+    pineOutput: PineIndicatorOutput?,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier.background(ChartBackground)) {
@@ -74,10 +76,28 @@ internal fun CandlestickChart(
 
         val slot = chartRight / viewport.visibleCount.toFloat().coerceAtLeast(1f)
         val bodyWidth = min(12.dp.toPx(), slot * 0.68f).coerceAtLeast(2.dp.toPx())
+        if (pineOutput?.overlay == true) {
+            pineOutput.backgrounds.forEach { series ->
+                visible.forEachIndexed { index, _ ->
+                    val candleIndex = start + index
+                    val outputIndex = candleIndex - pineOutput.firstBarIndex.toInt()
+                    if (outputIndex in series.colors.indices && series.valid.getOrNull(outputIndex) == true) {
+                        val x = chartRight - (rightIndex - candleIndex + 0.5).toFloat() * slot
+                        drawRect(
+                            pineColor(series.colors[outputIndex]),
+                            topLeft = Offset(x - slot / 2f, top),
+                            size = androidx.compose.ui.geometry.Size(slot, chartHeight),
+                        )
+                    }
+                }
+            }
+        }
         visible.forEachIndexed { index, candle ->
             val absoluteIndex = start + index
             val x = chartRight - (rightIndex - absoluteIndex + 0.5).toFloat() * slot
-            val color = if (candle.close >= candle.open) UpColor else DownColor
+            val outputIndex = absoluteIndex - (pineOutput?.firstBarIndex?.toInt() ?: 0)
+            val pineColorOverride = pineOutput?.barColors?.lastNotNullColor(outputIndex)
+            val color = pineColorOverride ?: if (candle.close >= candle.open) UpColor else DownColor
             drawLine(color, Offset(x, y(candle.high)), Offset(x, y(candle.low)), 1.3.dp.toPx())
             val bodyTop = y(max(candle.open, candle.close))
             val bodyBottom = y(min(candle.open, candle.close))

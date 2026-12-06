@@ -53,12 +53,22 @@ pub struct PineHLine {
 
 #[data]
 #[derive(Clone)]
+pub struct PineColorSeries {
+    pub id: u32,
+    pub colors: Vec<u32>,
+    pub valid: Vec<bool>,
+}
+
+#[data]
+#[derive(Clone)]
 pub struct PineIndicatorOutput {
     pub overlay: bool,
     pub bar_count: u32,
     pub first_bar_index: u32,
     pub plots: Vec<PinePlot>,
     pub hlines: Vec<PineHLine>,
+    pub backgrounds: Vec<PineColorSeries>,
+    pub bar_colors: Vec<PineColorSeries>,
 }
 
 #[export]
@@ -239,7 +249,31 @@ pub fn run_pine_indicator(
                 display: line.display,
             })
             .collect(),
+        backgrounds: output
+            .backgrounds
+            .into_iter()
+            .map(color_series)
+            .collect(),
+        bar_colors: output
+            .bar_colors
+            .into_iter()
+            .map(color_series)
+            .collect(),
     })
+}
+
+fn color_series(series: crate::pine::outputs::ColorOutput) -> PineColorSeries {
+    let valid = series.colors.iter().map(Option::is_some).collect();
+    let colors = series
+        .colors
+        .into_iter()
+        .map(Option::unwrap_or_default)
+        .collect();
+    PineColorSeries {
+        id: series.id.min(u32::MAX as usize) as u32,
+        colors,
+        valid,
+    }
 }
 
 #[derive(serde::Deserialize)]
